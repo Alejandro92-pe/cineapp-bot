@@ -15,6 +15,26 @@
     go.onclick=async()=>{go.disabled=true;msg.textContent='';try{await api(`/api/admin/bmc/memberships/${encodeURIComponent(membership.id)}/link`,{account_id:chosen,confirmed:check.checked});onDone();}catch(e){msg.textContent=e.message;go.disabled=false;}};
     form.append(search,pick,label,go,msg);card.append(form);
   }
+  // A BMC order whose payment came from another email: offer the unlinked IMAX memberships created soon after it.
+  let bmcData=null;
+  async function suggest(card,order,onDone){
+    const box=el('div',null,'pp-link-form');card.append(box);
+    try{
+      bmcData=bmcData||api('/api/admin/bmc');const data=await bmcData;const now=Date.now()/1000;
+      const near=data.memberships.filter(m=>!m.account_id&&m.status==='active'&&!m.canceled&&(m.period_end||0)>now&&String(m.level_id)===String(data.level_id)
+        &&m.created_at>=order.created_at-300&&m.created_at<=order.created_at+6*3600).sort((a,b)=>a.created_at-b.created_at);
+      if(!near.length){box.append(el('p','Todavía no llegó ningún pago IMAX sin vincular después de este pedido.','pp-empty'));return;}
+      box.append(el('p',near.length===1?'Pago probable de esta cuenta:':`Hay ${near.length} pagos sin vincular cerca de este pedido; elige el correcto:`,'pp-note'));
+      near.forEach(m=>{
+        const mins=Math.max(0,Math.round((m.created_at-order.created_at)/60));
+        const row=el('div',null,'pp-line');row.append(el('span',`${m.name||'Sin nombre'} · ${m.email||'sin email'} · US$${m.amount} · ${mins<1?'menos de 1 min':mins+' min'} después del pedido`));
+        const label=el('label',null,'billing-confirm');const check=document.createElement('input');check.type='checkbox';
+        label.append(check,document.createTextNode(`Confirmo que este pago es de ${order.name||'esta cuenta'} (${order.email||'sin email'}).`));
+        const go=el('button','Vincular y activar acceso','btn-import');go.type='button';const msg=el('p',null,'billing-message');
+        go.onclick=async()=>{go.disabled=true;msg.textContent='';try{await api(`/api/admin/bmc/memberships/${encodeURIComponent(m.id)}/link`,{account_id:order.account_id,confirmed:check.checked});bmcData=null;onDone();}catch(e){msg.textContent=e.message;go.disabled=false;}};
+        box.append(row,label,go,msg);});
+    }catch(e){box.append(el('p','No pude revisar los pagos de BMC: '+e.message,'billing-message'));}
+  }
   root.PaymentAdmin={
   async bmc(section){
     section.replaceChildren(el('p','Cargando Buy Me a Coffee…','pp-empty'));
@@ -45,7 +65,7 @@
   async mount(container){
     container.replaceChildren(el('p','Cargando solicitudes…'));
     try{
-      const data=await api('/api/admin/payments');container.replaceChildren();
+      const data=await api('/api/admin/payments');container.replaceChildren();bmcData=null;
       const top=el('section',null,'billing-admin-intro');top.append(el('h2','Pagos y acceso mensual'),el('p','Membresía IMAX en Buy Me a Coffee a US$2 al mes (se activa y renueva sola), o pago único de 30 días: S/7.50 en Yape/Plin o 2 USDT en Binance Pay. La tienda antigua de US$1.50 sigue activando a quien use su código.'));
       const refresh=el('button','Actualizar solicitudes','btn-import');refresh.onclick=()=>root.PaymentAdmin.mount(container);top.append(refresh);container.append(top);
       const bmc=el('section',null,'pp-bmc');container.append(bmc);root.PaymentAdmin.bmc(bmc);
@@ -60,7 +80,8 @@
         if(order.method==='bmc'){
           card.append(el('p','Código: '+order.code));
           if(data.local){const simulate=el('button','Simular confirmación BMC · solo local','btn-import');simulate.onclick=async()=>{simulate.disabled=true;try{await api(`/api/admin/payments/${order.id}/simulate`,{});await root.PaymentAdmin.mount(container);}catch(e){message.textContent=e.message;simulate.disabled=false;}};card.append(simulate);}
-          else card.append(el('p','La activación se realizará con el webhook firmado y el código de compra. Si falta el código, concilia el pago antes de conceder acceso.'));
+          else{card.append(el('p','Se activa sola cuando llega el aviso de BMC con el mismo email de la cuenta. Si pagó con otro email, el pago queda «sin vincular»: aquí abajo aparece si llegó uno poco después de este pedido.'));
+            if(order.status==='pending_provider')suggest(card,order,()=>root.PaymentAdmin.mount(container));}
         }else{
           const label=el('label',null,'billing-confirm');const check=document.createElement('input');check.type='checkbox';label.append(check,document.createTextNode(`Comprobé en mi billetera el ingreso de ${(order.amount_minor/100).toFixed(2)} ${order.currency}, el titular y este número de operación.`));card.append(label);
           const reason=document.createElement('input');reason.type='text';reason.placeholder='Motivo si rechazas la solicitud';reason.setAttribute('aria-label','Motivo del rechazo');reason.maxLength=300;card.append(reason);

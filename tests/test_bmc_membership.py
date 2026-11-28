@@ -64,6 +64,10 @@ def test_unknown_email_waits_for_admin_link_and_only_owner_can_link(client, syst
     body = {'account_id': account_id, 'confirmed': True}
     assert send(client, '/api/admin/bmc/memberships/777/link', body, auth.json['csrf_token']).status_code == 403
     admin = system.app.test_client(); owner = owner_login(admin)
+    # The admin order list carries the account, so a pending BMC request can be linked to a payment from another email.
+    send(client, '/api/payments/orders', {'method': 'bmc', 'email': 'person@example.test'}, auth.json['csrf_token'])
+    listed = send(admin, '/api/admin/payments', method='GET').json['orders']
+    assert listed and all(o['account_id'] for o in listed)
     assert send(admin, '/api/admin/bmc/memberships/777/link', {**body, 'confirmed': False}, owner.json['csrf_token']).status_code == 400
     assert send(admin, '/api/admin/bmc/memberships/777/link', body, owner.json['csrf_token']).json['success']
     assert mine(client)['active']

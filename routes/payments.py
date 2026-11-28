@@ -115,7 +115,7 @@ def payment_routes(store, security_store, legacy_expiry, legacy_active=None, tit
 
     @bp.get("/api/admin/payments")
     def admin_list():
-        return jsonify(orders=[{**public_order(row), "name": row["name"], "email": row["email"]} for row in store.history()], reviews=store.reviews(), local=store.local)
+        return jsonify(orders=[{**public_order(row), "name": row["name"], "email": row["email"], "account_id": row["account_id"]} for row in store.history()], reviews=store.reviews(), local=store.local)
 
     @bp.post("/api/admin/payments/<order_id>/decide")
     def decide(order_id):
