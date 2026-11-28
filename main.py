@@ -1197,7 +1197,10 @@ def refresh_artwork():
 @app.route("/webhook/buymeacoffee", methods=["POST"])
 def webhook_buymeacoffee():
     from billing.webhook import process_bmc
-    result, status = process_bmc(request.get_data(), request.headers.get("x-signature-sha256", ""), billing_store, account_legacy_expiry)
+    from billing.activation import activation_mailer
+    notify = activation_mailer(billing_store, os.getenv("APP_ORIGIN", "https://app.quehay.live"), _enviar_email_mkt,
+                                ready=bool(os.getenv("GMAIL_USER") and os.getenv("GMAIL_PASSWORD")))
+    result, status = process_bmc(request.get_data(), request.headers.get("x-signature-sha256", ""), billing_store, account_legacy_expiry, notify)
     return jsonify(result), status
 
 # ============ INICIO ============

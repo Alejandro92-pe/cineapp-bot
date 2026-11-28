@@ -102,14 +102,23 @@ def payment_routes(store, security_store, legacy_expiry, legacy_active=None, tit
 
     @bp.post("/api/payments/bmc/claim")
     def claim():
-        """«Ya pagué»: the sub_… code on the Buy Me a Coffee receipt links that membership to this account."""
+        """Links an IMAX membership to this account: by the emailed activation link (token) or by its sub_… id."""
         account_id = g.identity["account"]["id"]
         if not security_store.allow_attempt("bmc-claim:"+account_id, 8):
             return jsonify(error="Demasiados intentos. Espera unos minutos."), 429
-        code = str((request.json or {}).get("code") or "").strip()
-        if not re.fullmatch(r"sub_[A-Za-z0-9]{8,64}", code):
-            return jsonify(error="Pega el código de tu recibo: empieza con sub_"), 400
-        member = store.membership_by_receipt(code)
+        body = request.json or {}
+        if body.get("token"):
+            # The link we email to whoever paid from an email no account uses.
+            from billing.activation import read_token
+            membership_id = read_token(str(body["token"]))
+            if not membership_id:
+                return jsonify(error="Ese enlace no es válido."), 400
+            member = store.membership(membership_id)
+        else:
+            code = str(body.get("code") or "").strip()
+            if not re.fullmatch(r"sub_[A-Za-z0-9]{8,64}", code):
+                return jsonify(error="Pega el código de tu recibo: empieza con sub_"), 400
+            member = store.membership_by_receipt(code)
         if not member:
             return jsonify(error="Aún no nos llega ese pago. Espera un minuto y vuelve a probar."), 404
         if member["account_id"] and member["account_id"] != account_id:
@@ -117,9 +126,10 @@ def payment_routes(store, security_store, legacy_expiry, legacy_active=None, tit
         if not imax_active(member):
             return jsonify(error="Ese pago no es una membresía IMAX activa."), 409
         expires = store.grant_membership(member["id"], account_id, member["period_end"], baseline=legacy_expiry(account_id),
-                                         link_method="recibo")
+                                         link_method="correo" if body.get("token") else "recibo")
         store.log_event("claim-"+member["id"]+"-"+str(int(time.time())), "user.claim", "activado",
-                        "La persona pegó el código de su recibo. Acceso hasta el "
+                        ("La persona abrió el enlace del correo." if body.get("token") else "La persona pegó el código de su recibo.")
+                        + " Acceso hasta el "
                         f"{datetime.fromtimestamp(expires, timezone.utc).date().isoformat()}.",
                         object_id=member["id"], email=member["email"], name=member["name"], account_id=account_id)
         return jsonify(success=True, expires_at=expires)

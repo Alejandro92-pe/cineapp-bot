@@ -19,6 +19,11 @@ def member(email='person@example.test', membership_id=501, period_end=None, kind
             'event_id': event_id or f'{kind}-{membership_id}-{period_end}', 'data': body}
 
 
+def last_event(system):
+    """Latest BMC delivery, skipping the activation-email log line written in the same instant."""
+    return next(e for e in system.billing_store.events() if e['type'] != 'web.activation_email')
+
+
 def mine(client):
     return send(client, '/api/payments/mine', method='GET').json
 
@@ -36,7 +41,7 @@ def test_membership_by_account_email_lasts_until_period_end_and_is_idempotent(cl
     approved = [o for o in mine(client)['orders'] if o['status'] == 'approved']
     assert len(approved) == 1 and approved[0]['amount_minor'] == 200
     assert send(client, '/api/playback/1', method='GET').status_code == 200
-    assert system.billing_store.events()[0]['outcome'] == 'activado'
+    assert last_event(system)['outcome'] == 'activado'
 
 
 def test_telegram_account_is_linked_by_email_given_on_the_membership_page(client, system):
@@ -69,7 +74,7 @@ def test_two_open_requests_at_the_same_time_are_left_to_the_admin(client, system
     create_order(other, auth=register(other, email='otra@example.test'))
     assert webhook(client, member(email='quien-paga@otro.test')).json['activated'] is False
     assert not mine(client)['active'] and not mine(other)['active']
-    assert system.billing_store.events()[0]['outcome'] == 'sin_vincular'
+    assert last_event(system)['outcome'] == 'sin_vincular'
 
 
 def test_old_requests_are_not_matched_by_time(client, system):
@@ -101,7 +106,7 @@ def test_unknown_email_waits_for_admin_link_and_only_owner_can_link(client, syst
     auth = register(client)
     assert webhook(client, member(email='otro@correo.test', membership_id=777)).json['activated'] is False
     assert not mine(client)['active']
-    event = system.billing_store.events()[0]
+    event = next(e for e in system.billing_store.events() if e['type'].startswith('membership.'))
     assert event['outcome'] == 'sin_vincular' and 'otro@correo.test' in event['detail']
     account_id = system.security_store.account(email='person@example.test')['id']
     body = {'account_id': account_id, 'confirmed': True}
@@ -129,7 +134,7 @@ def test_same_email_on_two_accounts_is_never_guessed(client, system):
     other = system.app.test_client(); tg = tg_login(other)
     create_order(other, auth=tg, email='person@example.test')
     assert webhook(client, member()).json['activated'] is False
-    assert 'Hay 2 cuentas' in system.billing_store.events()[0]['detail']
+    assert 'Hay 2 cuentas' in last_event(system)['detail']
     assert not mine(client)['active']
     assert system.billing_store.memberships()[0]['account_id'] is None
 
@@ -145,7 +150,7 @@ def test_wrong_level_price_or_state_never_grants(client, field, value):
 def test_far_future_period_end_needs_review(client, system):
     register(client)
     assert webhook(client, member(period_end=int(time.time()) + 400 * 86400)).json['activated'] is False
-    assert system.billing_store.events()[0]['outcome'] == 'revisar'
+    assert last_event(system)['outcome'] == 'revisar'
 
 
 def test_cancellation_keeps_paid_time(client, system):
@@ -154,7 +159,7 @@ def test_cancellation_keeps_paid_time(client, system):
     webhook(client, member(period_end=end))
     result = webhook(client, member(period_end=end, kind='membership.cancelled', canceled='true', status='canceled'))
     assert result.json['activated'] is False and mine(client)['active']
-    assert system.billing_store.events()[0]['outcome'] == 'cancelada'
+    assert next(e for e in system.billing_store.events() if e['type'] == 'membership.cancelled')['outcome'] == 'cancelada'
     assert system.billing_store.memberships()[0]['canceled'] == 1
 
 
@@ -162,11 +167,11 @@ def test_shop_created_event_without_answer_is_marked_waiting_not_failed(client, 
     order, _ = create_order(client)
     created = shop_payload(order); created['data']['extras'][0]['question_answers'] = []
     webhook(client, created)
-    assert system.billing_store.events()[0]['outcome'] == 'esperando'
+    assert last_event(system)['outcome'] == 'esperando'
     assert system.billing_store.reviews() == []
     updated = shop_payload(order); updated['type'] = 'extra_purchase.updated'; updated['event_id'] = 124
     assert webhook(client, updated).json['success']
-    assert system.billing_store.events()[0]['outcome'] == 'activado'
+    assert last_event(system)['outcome'] == 'activado'
 
 
 def test_admin_people_view_and_detail(client, system):
@@ -194,3 +199,36 @@ def test_local_membership_simulation(client, system):
     result = send(admin, f"/api/admin/payments/{order['id']}/simulate", {'kind': 'membership'}, owner.json['csrf_token'])
     assert result.json['simulated'] and result.json['activated']
     assert mine(client)['active']
+
+
+def test_payment_from_unknown_email_gets_an_activation_link_by_email(client, system, monkeypatch):
+    import main
+    import billing.activation as activation
+    monkeypatch.setenv('GMAIL_USER', 'cuenta@example.test'); monkeypatch.setenv('GMAIL_PASSWORD', 'clave-de-prueba')
+    sent = []
+    monkeypatch.setattr(main, '_enviar_email_mkt', lambda dest, subject, html: sent.append((dest, html)) or True)
+    class Now:  # run the mail thread inline so the test can see it
+        def __init__(self, target, args, daemon): self.go = lambda: target(*args)
+        def start(self): self.go()
+    monkeypatch.setattr(activation.threading, 'Thread', Now)
+    auth = register(client)
+    webhook(client, member(email='quien-paga@otro.test', membership_id=888))
+    webhook(client, member(email='quien-paga@otro.test', membership_id=888, kind='membership.updated', event_id='again'))
+    assert len(sent) == 1 and sent[0][0] == 'quien-paga@otro.test'   # one email per membership
+    token = activation.make_token(888)
+    assert '/membresia?activar=' + token in sent[0][1]
+    assert not mine(client)['active']
+    claim = lambda c, a, t: send(c, '/api/payments/bmc/claim', {'token': t}, a.json['csrf_token'])
+    assert claim(client, auth, '888.' + '0' * 32).status_code == 400
+    assert claim(client, auth, token).json['success']
+    assert mine(client)['active'] and system.billing_store.membership(888)['link_method'] == 'correo'
+    other = system.app.test_client(); other_auth = register(other, email='otra@example.test')
+    assert claim(other, other_auth, token).status_code == 409
+
+
+def test_activation_token_is_bound_to_its_membership():
+    from billing.activation import make_token, read_token
+    token = make_token(123)
+    assert read_token(token) == '123'
+    assert read_token(token.replace('123.', '124.')) is None
+    assert read_token('nada') is None and read_token(None) is None

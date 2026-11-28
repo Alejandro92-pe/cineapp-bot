@@ -38,7 +38,7 @@ def _true(value):
     return value is True or str(value).lower() == "true"
 
 
-def process_bmc(raw, signature, store, legacy_expiry):
+def process_bmc(raw, signature, store, legacy_expiry, notify=None):
     secret = os.getenv("BMC_WEBHOOK_SECRET", "")
     if len(secret) < 16:
         return {"error": "Webhook pendiente de configuración."}, 503
@@ -71,7 +71,7 @@ def process_bmc(raw, signature, store, legacy_expiry):
     if type(payment_id) is not int or payment_id <= 0:
         return done({"error": "Falta el identificador del pago."}, 400, "rechazado", "El aviso no trae el número de pago.")
     if kind.startswith("membership."):
-        return _membership(kind, data, store, legacy_expiry, done)
+        return _membership(kind, data, store, legacy_expiry, done, notify)
     if kind in ("extra_purchase.created", "extra_purchase.updated"):
         return _shop(kind, payload, data, store, legacy_expiry, done)
     if kind == "extra_purchase.refunded":
@@ -80,7 +80,7 @@ def process_bmc(raw, signature, store, legacy_expiry):
     return done({"received": True, "activated": False}, 200, "ignorado", f"Tipo de aviso que la web no usa ({kind}).")
 
 
-def _membership(kind, data, store, legacy_expiry, done):
+def _membership(kind, data, store, legacy_expiry, done, notify=None):
     membership_id = data["id"]
     email = (data.get("supporter_email") or "").strip().lower()
     period_end = data.get("current_period_end")
@@ -114,7 +114,14 @@ def _membership(kind, data, store, legacy_expiry, done):
             if account_id:
                 how, method = "la hora del pedido (pagó con otro email)", "hora"
         if not account_id:
-            return done(ok, 200, "sin_vincular", how + " Se activará si la persona pega el código sub_ de su recibo, o vincúlala desde el admin.")
+            mailed = False
+            if notify and email:
+                try:
+                    mailed = notify(membership_id, email, data.get("supporter_name"))
+                except Exception:  # an email problem must never make BMC retry the payment
+                    mailed = False
+            tail = " Le enviamos un correo con el enlace para activarlo." if mailed else ""
+            return done(ok, 200, "sin_vincular", how + tail + " Si no lo usa, vincúlala desde el admin.")
     try:
         expires = store.grant_membership(membership_id, account_id, period_end, baseline=legacy_expiry(account_id),
                                          link_method=method)

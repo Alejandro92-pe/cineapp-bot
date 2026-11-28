@@ -15,6 +15,17 @@ class PaymentError(ValueError):
     pass
 
 
+_last_tick = [0.0]
+
+
+def _tick():
+    """time.time() that never repeats in this process: Windows clocks tick every ~15 ms, and two BMC deliveries
+    logged in the same tick would list in random order."""
+    now = max(time.time(), _last_tick[0] + 1e-6)
+    _last_tick[0] = now
+    return now
+
+
 class BillingStore:
     def __init__(self, security_store):
         self.engine, self.local = security_store.engine, security_store.local
@@ -162,12 +173,21 @@ class BillingStore:
                       object_id=str(object_id)[:40] if object_id is not None else None,
                       email=str(email)[:254] if email else None, name=str(name)[:120] if name else None,
                       amount=None if amount is None else str(amount)[:12], currency=str(currency)[:5] if currency else None,
-                      outcome=outcome[:20], detail=(detail or "")[:400], account_id=account_id, received_at=time.time(),
+                      outcome=outcome[:20], detail=(detail or "")[:400], account_id=account_id, received_at=_tick(),
                       payload=None if payload is None else json.dumps(payload, ensure_ascii=False)[:20000])
         ins = sqlite_insert if self.local else pg_insert
         with self.engine.begin() as c:
             c.execute(ins(bmc_events).values(**values).on_conflict_do_update(index_elements=[bmc_events.c.id],
                 set_={k: v for k, v in values.items() if k != "id"}))
+
+    def first_time(self, event_id, kind, outcome, detail="", **context):
+        """Write a log line only if this id was never written. True the first time (safe under parallel webhooks)."""
+        ins = sqlite_insert if self.local else pg_insert
+        values = dict(id=str(event_id)[:64], type=kind[:40], outcome=outcome[:20], detail=detail[:400], received_at=_tick(),
+                      object_id=str(context.get("object_id"))[:40] if context.get("object_id") is not None else None,
+                      email=(context.get("email") or None), name=(str(context["name"])[:120] if context.get("name") else None))
+        with self.engine.begin() as c:
+            return c.execute(ins(bmc_events).values(**values).on_conflict_do_nothing().returning(bmc_events.c.id)).first() is not None
 
     def events(self, limit=200):
         cols = [col for col in bmc_events.c if col.name != "payload"]
