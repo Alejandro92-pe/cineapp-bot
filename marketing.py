@@ -30,8 +30,9 @@ _active_ids = None
 _cache = {'at': 0.0, 'rows': None}
 _cache_lock = threading.Lock()
 
-GMAIL_USER      = os.getenv("GMAIL_USER", "")
-GMAIL_PASSWORD  = os.getenv("GMAIL_PASSWORD", "")
+GMAIL_USER      = os.getenv("GMAIL_USER", "").strip()
+# Google shows app passwords in four groups ("abcd efgh ijkl mnop"); pasted with spaces or dashes, Gmail rejects them.
+GMAIL_PASSWORD  = "".join(ch for ch in os.getenv("GMAIL_PASSWORD", "") if ch not in " -\t ")
 GMAIL_FROM_NAME = "QueHay"
 
 marketing_bp = Blueprint("marketing", __name__)
