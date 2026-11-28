@@ -201,46 +201,30 @@ def test_local_membership_simulation(client, system):
     assert mine(client)['active']
 
 
-def test_payment_from_unknown_email_gets_an_activation_link_by_email(client, system, monkeypatch):
-    import main
-    import billing.activation as activation
-    monkeypatch.setattr(main, '_email_listo_mkt', lambda: True)
-    sent = []
-    monkeypatch.setattr(main, '_enviar_email_mkt', lambda dest, subject, html: sent.append((dest, html)) or True)
-    class Now:  # run the mail thread inline so the test can see it
-        def __init__(self, target, args, daemon): self.go = lambda: target(*args)
-        def start(self): self.go()
-    monkeypatch.setattr(activation.threading, 'Thread', Now)
+def test_payer_types_the_email_used_in_bmc_and_access_activates(client, system):
     auth = register(client)
-    webhook(client, member(email='quien-paga@otro.test', membership_id=888))
-    webhook(client, member(email='quien-paga@otro.test', membership_id=888, kind='membership.updated', event_id='again'))
-    assert len(sent) == 1 and sent[0][0] == 'quien-paga@otro.test'   # one email per membership
-    token = activation.make_token(888)
-    assert '/membresia?activar=' + token in sent[0][1]
-    assert f'https://t.me/{main.BOT_USERNAME}?start=' + activation.telegram_start(token) in sent[0][1]
-    assert not mine(client)['active']
-    claim = lambda c, a, t: send(c, '/api/payments/bmc/claim', {'token': t}, a.json['csrf_token'])
-    assert claim(client, auth, '888.' + '0' * 32).status_code == 400
-    assert claim(client, auth, token).json['success']
+    claim = lambda c, a, e: send(c, '/api/payments/bmc/claim', {'email': e}, a.json['csrf_token'])
+    # Payment arrives long after any request, from an email no account uses: nothing is guessed.
+    result = webhook(client, member(email='quien-paga@otro.test', membership_id=888, started_at=int(time.time()) - 7200))
+    assert result.json['activated'] is False
+    assert 'escriba ese email' in last_event(system)['detail']
+    assert claim(client, auth, 'quien-paga@otro.test').status_code == 404       # no IMAX request from this account
+    send(client, '/api/payments/orders', {'method': 'bmc'}, auth.json['csrf_token'])
+    assert claim(client, auth, 'no-es-email').status_code == 400
+    assert claim(client, auth, 'otra@otro.test').status_code == 404
+    assert claim(client, auth, ' Quien-Paga@Otro.test ').json['success']
     assert mine(client)['active'] and system.billing_store.membership(888)['link_method'] == 'correo'
     other = system.app.test_client(); other_auth = register(other, email='otra@example.test')
-    assert claim(other, other_auth, token).status_code == 409
+    send(other, '/api/payments/orders', {'method': 'bmc'}, other_auth.json['csrf_token'])
+    assert claim(other, other_auth, 'quien-paga@otro.test').status_code == 404  # already linked: never moves
+    assert send(system.app.test_client(), '/api/payments/bmc/claim', {'email': 'quien-paga@otro.test'}).status_code in (401, 403)
 
 
-def test_activation_token_is_bound_to_its_membership():
-    from billing.activation import make_token, read_token
-    token = make_token(123)
-    assert read_token(token) == '123'
-    assert read_token(token.replace('123.', '124.')) is None
-    assert read_token('nada') is None and read_token(None) is None
-
-
-def test_telegram_start_payload_round_trips_and_fits_telegram():
-    import re
-    from billing.activation import make_token, telegram_start, token_from_start
-    token = make_token(98765432)
-    start = telegram_start(token)
-    assert re.fullmatch(r'[A-Za-z0-9_-]{1,64}', start)
-    assert token_from_start(start) == token
-    assert token_from_start(start[:-1] + ('0' if start[-1] != '0' else '1')) is None
-    assert token_from_start('activar_1_2_3') is None and token_from_start('planes') is None
+def test_two_unlinked_payments_with_one_email_go_to_the_admin(client, system):
+    auth = register(client)
+    send(client, '/api/payments/orders', {'method': 'bmc'}, auth.json['csrf_token'])
+    old = int(time.time()) - 7200
+    webhook(client, member(email='doble@otro.test', membership_id=901, started_at=old))
+    webhook(client, member(email='doble@otro.test', membership_id=902, started_at=old))
+    result = send(client, '/api/payments/bmc/claim', {'email': 'doble@otro.test'}, auth.json['csrf_token'])
+    assert result.status_code == 404 and not mine(client)['active']

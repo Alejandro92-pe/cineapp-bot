@@ -253,6 +253,22 @@ class BillingStore:
                 return self.membership(object_id)
         return None
 
+    def unlinked_by_email(self, email, account_id):
+        """The one unlinked IMAX payment made with this email, if this account opened an IMAX request around it
+        (from 2 days before up to 7 days after). Knowing someone's email alone never claims their payment."""
+        email = (email or "").strip().lower()
+        if not email or "@" not in email:
+            return None
+        with self.engine.connect() as c:
+            rows = [dict(r) for r in c.execute(select(memberships).where(memberships.c.account_id.is_(None),
+                func.lower(memberships.c.email) == email, memberships.c.created_at > time.time() - 45 * 86400)).mappings()]
+            if len(rows) != 1:
+                return None
+            paid = rows[0]["created_at"]
+            opened = c.execute(select(func.count()).select_from(orders).where(orders.c.account_id == account_id,
+                orders.c.method == "bmc", orders.c.created_at.between(paid - 2 * 86400, paid + 7 * 86400))).scalar()
+        return rows[0] if opened else None
+
     def recent_bmc_account(self, membership_id, paid_at, window=1800):
         """The account behind the only BMC request opened shortly before this payment. Any doubt (two requests,
         or another unlinked payment in the same window) returns None so the admin decides."""

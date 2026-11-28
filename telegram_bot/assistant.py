@@ -157,13 +157,6 @@ class QueHayBot:
             self.menu(uid, message.from_user.first_name or '')
             if arg in {'planes', 'membresia'} or arg.startswith('pago_'):
                 return self.membership(uid)
-            if arg.startswith('activar_'):
-                from billing.activation import token_from_start
-                token = token_from_start(arg)
-                if not token:
-                    return self.send(uid, 'Ese enlace de activación no es válido.', self.keyboard(self.link('Consultar mi pago', '/membresia')))
-                return self.send(uid, '🎟 <b>Recibimos tu pago IMAX.</b>\nToca el botón para activarlo en esta cuenta de Telegram.',
-                                 self.keyboard(self.link('Activar mi acceso', f'/membresia?activar={token}')))
             if arg == 'miniapp':
                 action = 'catalogo'
             elif re.fullmatch(r'contenido_\d{1,12}', arg):

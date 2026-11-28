@@ -47,7 +47,15 @@
         const link=node('a','Pagar en Buy Me a Coffee','primary-action');link.href=result.checkout_url;link.target='_blank';link.rel='noopener noreferrer';
         link.onclick=event=>{if(window.Telegram?.WebApp?.initData){event.preventDefault();Telegram.WebApp.openLink(link.href,{try_instant_view:false});}};content.append(link);
       }
-      content.append(node('p','¿Ya pagaste y no se activó? Revisa tu correo: te enviamos un enlace para activarlo.','claim-note'));
+      const claim=document.createElement('form');claim.className='claim-note';
+      const label=node('label','¿Pagaste con otro email? Escríbelo:');const input=document.createElement('input');
+      input.type='email';input.name='email';input.required=true;input.autocomplete='email';input.placeholder='email de Buy Me a Coffee';label.append(input);
+      const go=node('button','Activar','claim-go');go.type='submit';const said=node('p','','claim-feedback');
+      claim.append(label,go,said);
+      claim.onsubmit=async event=>{event.preventDefault();go.disabled=true;said.textContent='';
+        try{await api('/api/payments/bmc/claim',{email:input.value.trim()});said.textContent='¡Listo! Tu acceso está activo.';await refresh();}
+        catch(error){said.textContent=error.message;go.disabled=false;}};
+      content.append(claim);
     }else{
       content.append(node('p','Destinatario: '+method.recipient));
       if(configuration.local)content.append(node('p','Vista previa de pago: no realices transferencias. La confirmación de esta operación es de demostración.'));
@@ -77,19 +85,5 @@
   $('close-payment').onclick=()=>$('payment-dialog').close();$('refresh-payments').onclick=refresh;
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh();});
   setInterval(()=>{if(!document.hidden&&currentOrders.some(o=>o.status.startsWith('pending')))refresh();},15000);
-  // Activation link emailed to whoever paid IMAX with an email no account uses. Survives the sign-in detour.
-  const KEY='qh-activar';
-  const fromLink=new URLSearchParams(location.search).get('activar');
-  if(fromLink){try{sessionStorage.setItem(KEY,fromLink);}catch(e){}history.replaceState(null,'',location.pathname);}
-  async function activateFromLink(){
-    let token=fromLink;try{token=sessionStorage.getItem(KEY)||fromLink;}catch(e){}
-    if(!token)return;
-    if(!AccountSession.state.authenticated){$('payment-feedback').textContent='Inicia sesión o crea tu cuenta para activar tu acceso…';setTimeout(()=>{location.href='/cuenta?next=membership';},1200);return;}
-    let shown=$('access-state');
-    try{await api('/api/payments/bmc/claim',{token});await refresh();}   // refresh() shows «Tu acceso está activo hasta…»
-    catch(error){shown=$('payment-feedback');shown.textContent=error.message;}
-    try{sessionStorage.removeItem(KEY);}catch(e){}
-    shown.scrollIntoView({behavior:'smooth',block:'center'});
-  }
-  AccountSession.ready.then(async()=>{try{configuration=await api('/api/payments/config');methods();await activateFromLink();await refresh();}catch(error){$('payment-feedback').textContent=error.message;}});
+  AccountSession.ready.then(async()=>{try{configuration=await api('/api/payments/config');methods();await refresh();}catch(error){$('payment-feedback').textContent=error.message;}});
 })();

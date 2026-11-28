@@ -392,7 +392,7 @@ def registrar_publicacion(contenido_id: int):
         print(f"⚠️ Error registrando publicación: {e}")
 
 # ============ FLASK APP ============
-from marketing import marketing_bp, init_marketing, enviar_email as _enviar_email_mkt, email_listo as _email_listo_mkt, _html_bienvenida as _html_bienvenida_mkt
+from marketing import marketing_bp, init_marketing, enviar_email as _enviar_email_mkt, _html_bienvenida as _html_bienvenida_mkt
 
 app = Flask(__name__)
 app.config['VIDEOAPI_ENABLED'] = os.getenv('VIDEOAPI_ENABLED', 'true').lower() == 'true'
@@ -1197,10 +1197,7 @@ def refresh_artwork():
 @app.route("/webhook/buymeacoffee", methods=["POST"])
 def webhook_buymeacoffee():
     from billing.webhook import process_bmc
-    from billing.activation import activation_mailer
-    notify = activation_mailer(billing_store, os.getenv("APP_ORIGIN", "https://app.quehay.live"), _enviar_email_mkt,
-                                ready=_email_listo_mkt(), telegram_bot=BOT_USERNAME)
-    result, status = process_bmc(request.get_data(), request.headers.get("x-signature-sha256", ""), billing_store, account_legacy_expiry, notify)
+    result, status = process_bmc(request.get_data(), request.headers.get("x-signature-sha256", ""), billing_store, account_legacy_expiry)
     return jsonify(result), status
 
 # ============ INICIO ============
