@@ -31,8 +31,12 @@ _cache = {'at': 0.0, 'rows': None}
 _cache_lock = threading.Lock()
 
 GMAIL_USER      = os.getenv("GMAIL_USER", "").strip()
-# Google shows app passwords in four groups ("abcd efgh ijkl mnop"); pasted with spaces or dashes, Gmail rejects them.
-GMAIL_PASSWORD  = "".join(ch for ch in os.getenv("GMAIL_PASSWORD", "") if ch not in " -\t ")
+def _app_password(raw):
+    """Google shows app passwords in four groups (abcd efgh ijkl mnop); saved like that, Gmail rejects the login."""
+    return "".join(ch for ch in (raw or "") if ch not in " -\t\u00a0")
+
+
+GMAIL_PASSWORD  = _app_password(os.getenv("GMAIL_PASSWORD", ""))
 GMAIL_FROM_NAME = "QueHay"
 
 marketing_bp = Blueprint("marketing", __name__)
@@ -59,9 +63,14 @@ def init_marketing(supabase_client, bot_instance, admin_ids, bot_username: str, 
 # EMAIL — GMAIL SMTP
 # ══════════════════════════════════════════════════════════════════════════════
 
+ultimo_error_email = {"motivo": ""}
+
+
 def enviar_email(dest: str, asunto: str, html: str) -> bool:
-    """Envía email via Gmail SMTP con App Password de Google."""
+    """Envía email via Gmail SMTP con App Password de Google. Si falla, el motivo queda en ultimo_error_email."""
+    ultimo_error_email["motivo"] = ""
     if not GMAIL_USER or not GMAIL_PASSWORD:
+        ultimo_error_email["motivo"] = "Gmail no está configurado en Render (faltan GMAIL_USER o GMAIL_PASSWORD)."
         print("⚠️ Gmail no configurado (GMAIL_USER / GMAIL_PASSWORD)")
         return False
     if not dest or "@" not in dest:
@@ -78,11 +87,14 @@ def enviar_email(dest: str, asunto: str, html: str) -> bool:
             srv.sendmail(GMAIL_USER, dest, msg.as_string())
         print(f"✅ Email enviado a {dest}")
         return True
-    except smtplib.SMTPAuthenticationError:
-        print("❌ Gmail: error de autenticación — verifica GMAIL_USER y GMAIL_PASSWORD (App Password de Google)")
+    except smtplib.SMTPAuthenticationError as e:
+        print(f"❌ Gmail: error de autenticación ({e.smtp_code}) — verifica GMAIL_USER y GMAIL_PASSWORD (App Password de Google)")
+        ultimo_error_email["motivo"] = (f"Gmail rechazó el inicio de sesión (código {e.smtp_code}). Revisa que GMAIL_USER sea el Gmail "
+                                        "completo y crea una contraseña de aplicación nueva en tu cuenta de Google.")
         return False
     except Exception as e:
         print(f"❌ Email error {dest}: {e}")
+        ultimo_error_email["motivo"] = f"Gmail no pudo enviar: {type(e).__name__}: {str(e)[:160]}"
         return False
 
 
@@ -293,6 +305,7 @@ def api_enviar_email_marketing():
                 usuarios.extend(res.data)
 
     enviados = errores = sin_email = 0
+    motivo = ""
     for u in usuarios:
         email  = u.get("email", "")
         nombre = u.get("nombre", "Hola")
@@ -305,7 +318,14 @@ def api_enviar_email_marketing():
             enviados += 1
         else:
             errores += 1
+            motivo = motivo or ultimo_error_email["motivo"]
         time.sleep(0.1)
+
+    if not usuarios:
+        return jsonify({"success": False, "error": "No encontré a ese usuario en la tabla de usuarios."}), 200
+    if errores and not enviados:
+        return jsonify({"success": False, "error": motivo or "Gmail no pudo enviar el correo.",
+                        "errores": errores, "sin_email": sin_email}), 200
 
     return jsonify({
         "success":   True,
