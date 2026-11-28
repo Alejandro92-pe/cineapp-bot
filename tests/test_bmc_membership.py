@@ -204,7 +204,7 @@ def test_local_membership_simulation(client, system):
 def test_payment_from_unknown_email_gets_an_activation_link_by_email(client, system, monkeypatch):
     import main
     import billing.activation as activation
-    monkeypatch.setenv('GMAIL_USER', 'cuenta@example.test'); monkeypatch.setenv('GMAIL_PASSWORD', 'clave-de-prueba')
+    monkeypatch.setattr(main, '_email_listo_mkt', lambda: True)
     sent = []
     monkeypatch.setattr(main, '_enviar_email_mkt', lambda dest, subject, html: sent.append((dest, html)) or True)
     class Now:  # run the mail thread inline so the test can see it
@@ -217,6 +217,7 @@ def test_payment_from_unknown_email_gets_an_activation_link_by_email(client, sys
     assert len(sent) == 1 and sent[0][0] == 'quien-paga@otro.test'   # one email per membership
     token = activation.make_token(888)
     assert '/membresia?activar=' + token in sent[0][1]
+    assert f'https://t.me/{main.BOT_USERNAME}?start=' + activation.telegram_start(token) in sent[0][1]
     assert not mine(client)['active']
     claim = lambda c, a, t: send(c, '/api/payments/bmc/claim', {'token': t}, a.json['csrf_token'])
     assert claim(client, auth, '888.' + '0' * 32).status_code == 400
@@ -232,3 +233,14 @@ def test_activation_token_is_bound_to_its_membership():
     assert read_token(token) == '123'
     assert read_token(token.replace('123.', '124.')) is None
     assert read_token('nada') is None and read_token(None) is None
+
+
+def test_telegram_start_payload_round_trips_and_fits_telegram():
+    import re
+    from billing.activation import make_token, telegram_start, token_from_start
+    token = make_token(98765432)
+    start = telegram_start(token)
+    assert re.fullmatch(r'[A-Za-z0-9_-]{1,64}', start)
+    assert token_from_start(start) == token
+    assert token_from_start(start[:-1] + ('0' if start[-1] != '0' else '1')) is None
+    assert token_from_start('activar_1_2_3') is None and token_from_start('planes') is None

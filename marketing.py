@@ -11,6 +11,7 @@ Endpoints:
 
 import os
 import smtplib
+import requests
 import threading
 import time
 import traceback
@@ -38,6 +39,13 @@ def _app_password(raw):
 
 GMAIL_PASSWORD  = _app_password(os.getenv("GMAIL_PASSWORD", ""))
 GMAIL_FROM_NAME = "QueHay"
+BREVO_API_KEY   = (os.getenv("BREVO_API_KEY") or os.getenv("BREVO_KEY") or "").strip()
+BREVO_SENDER    = (os.getenv("BREVO_SENDER") or os.getenv("BREVO_SENDER_EMAIL") or GMAIL_USER).strip()
+
+
+def email_listo() -> bool:
+    """True when some provider can send. Render's free plan blocks SMTP, so Brevo (HTTPS) is the one that works there."""
+    return bool(BREVO_API_KEY and BREVO_SENDER) or bool(GMAIL_USER and GMAIL_PASSWORD)
 
 marketing_bp = Blueprint("marketing", __name__)
 
@@ -66,15 +74,45 @@ def init_marketing(supabase_client, bot_instance, admin_ids, bot_username: str, 
 ultimo_error_email = {"motivo": ""}
 
 
-def enviar_email(dest: str, asunto: str, html: str) -> bool:
-    """Envía email via Gmail SMTP con App Password de Google. Si falla, el motivo queda en ultimo_error_email."""
-    ultimo_error_email["motivo"] = ""
-    if not GMAIL_USER or not GMAIL_PASSWORD:
-        ultimo_error_email["motivo"] = "Gmail no está configurado en Render (faltan GMAIL_USER o GMAIL_PASSWORD)."
-        print("⚠️ Gmail no configurado (GMAIL_USER / GMAIL_PASSWORD)")
+def _enviar_brevo(dest: str, asunto: str, html: str) -> bool:
+    try:
+        r = requests.post("https://api.brevo.com/v3/smtp/email", timeout=15,
+                          headers={"api-key": BREVO_API_KEY, "accept": "application/json", "content-type": "application/json"},
+                          json={"sender": {"name": GMAIL_FROM_NAME, "email": BREVO_SENDER}, "to": [{"email": dest}],
+                                "subject": asunto, "htmlContent": html})
+    except Exception as e:
+        ultimo_error_email["motivo"] = f"Brevo no respondió: {type(e).__name__}"
+        print(f"❌ Brevo error {dest}: {type(e).__name__}")
         return False
+    if r.status_code in (200, 201, 202):
+        print(f"✅ Email enviado a {dest} (Brevo)")
+        return True
+    try:
+        detalle = str(r.json().get("message") or "")[:160]
+    except Exception:
+        detalle = ""
+    if r.status_code == 401:
+        motivo = "Brevo rechazó la clave. Revisa BREVO_API_KEY en Render (la clave de API v3, no la de MCP ni la SMTP)."
+    else:
+        motivo = f"Brevo no pudo enviar (código {r.status_code}). {detalle}".strip()
+        if "sender" in detalle.lower():
+            motivo += " Verifica el remitente en Brevo → Senders."
+    ultimo_error_email["motivo"] = motivo
+    print(f"❌ Brevo {r.status_code} {dest}: {detalle}")
+    return False
+
+
+def enviar_email(dest: str, asunto: str, html: str) -> bool:
+    """Envía por Brevo (API HTTPS) y, si no está configurado, por Gmail SMTP. El motivo de un fallo queda en ultimo_error_email."""
+    ultimo_error_email["motivo"] = ""
     if not dest or "@" not in dest:
         print(f"⚠️ Email destino inválido: {dest}")
+        return False
+    if BREVO_API_KEY and BREVO_SENDER:
+        return _enviar_brevo(dest, asunto, html)
+    if not GMAIL_USER or not GMAIL_PASSWORD:
+        ultimo_error_email["motivo"] = "El correo no está configurado en Render (falta BREVO_API_KEY)."
+        print("⚠️ Email no configurado (BREVO_API_KEY / GMAIL_USER)")
         return False
     try:
         msg = MIMEMultipart("alternative")
@@ -283,10 +321,8 @@ def api_enviar_email_marketing():
     if not _check_admin(data):
         return jsonify({"error": "No autorizado"}), 403
 
-    if not GMAIL_USER or not GMAIL_PASSWORD:
-        return jsonify({
-            "error": "Gmail no configurado. Agrega GMAIL_USER y GMAIL_PASSWORD (App Password) en Render."
-        }), 500
+    if not email_listo():
+        return jsonify({"error": "El correo no está configurado. Agrega BREVO_API_KEY y BREVO_SENDER en Render."}), 500
 
     ids_target = data.get("telegram_ids", [])
     asunto     = data.get("asunto", "🎬 Novedades de QueHay").strip()
@@ -324,7 +360,7 @@ def api_enviar_email_marketing():
     if not usuarios:
         return jsonify({"success": False, "error": "No encontré a ese usuario en la tabla de usuarios."}), 200
     if errores and not enviados:
-        return jsonify({"success": False, "error": motivo or "Gmail no pudo enviar el correo.",
+        return jsonify({"success": False, "error": motivo or "No se pudo enviar el correo.",
                         "errores": errores, "sin_email": sin_email}), 200
 
     return jsonify({

@@ -227,3 +227,12 @@ def test_marketing_list_never_checks_access_one_user_at_a_time(system, monkeypat
     marketing._cache.update(at=0.0, rows=None)
     first = marketing.usuarios_sin_pago_cacheados()
     assert marketing.usuarios_sin_pago_cacheados() is first
+
+
+def test_activation_link_opens_the_mini_app_on_the_activation_page(assistant):
+    from billing.activation import make_token, telegram_start
+    token = make_token(4321)
+    response = process(assistant, '/start ' + telegram_start(token))
+    assert buttons(response)['inline_keyboard'][0][0]['web_app']['url'] == 'https://quehay.example/membresia?activar=' + token
+    bad = process(assistant, '/start activar_4321_' + '0' * 32)
+    assert 'no es válido' in bad['text'] and 'activar=' not in json.dumps(buttons(bad))

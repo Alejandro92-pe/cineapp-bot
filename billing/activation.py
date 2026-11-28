@@ -32,7 +32,19 @@ def read_token(token):
     return mid if mid.isdigit() and expected and hmac.compare_digest(expected, token) else None
 
 
-def _email(name, link):
+def telegram_start(token):
+    """Bot /start payload for a token. Telegram only allows letters, digits, _ and - (max 64)."""
+    return "activar_" + token.replace(".", "_")
+
+
+def token_from_start(arg):
+    if not isinstance(arg, str) or not arg.startswith("activar_") or arg.count("_") != 2:
+        return None
+    _, mid, sig = arg.split("_")
+    return read_token(f"{mid}.{sig}") and f"{mid}.{sig}"
+
+
+def _email(name, link, telegram_link=None):
     hello = f"Hola {html.escape(name)}," if name and name.lower() != "someone" else "Hola,"
     return (
         "<html><body style='margin:0;background:#080f19;font-family:Arial,sans-serif;color:#eef3fa'>"
@@ -43,11 +55,14 @@ def _email(name, link):
         f"<p style='margin:26px 0'><a href='{html.escape(link)}' style='background:#e8c581;color:#211c12;"
         "padding:14px 22px;border-radius:8px;text-decoration:none;font-weight:bold;display:inline-block'>"
         "Activar mi acceso</a></p>"
+        + (f"<p style='font-size:14px;color:#c9d4e3;margin:0 0 22px'>¿Usas QueHay desde Telegram? "
+           f"<a href='{html.escape(telegram_link)}' style='color:#e8c581;font-weight:bold'>Actívalo en Telegram</a></p>"
+           if telegram_link else "") +
         "<p style='font-size:13px;color:#9fb0c6;line-height:1.6'>¿Pagaste para otra persona? Reenvíale este correo.</p>"
         "</div></body></html>")
 
 
-def activation_mailer(store, origin, send, ready=True):
+def activation_mailer(store, origin, send, ready=True, telegram_bot=None):
     """notify(membership_id, email, name) for the webhook. Sends one email per membership, never blocking BMC."""
     origin = (origin or "").rstrip("/")
 
@@ -60,7 +75,8 @@ def activation_mailer(store, origin, send, ready=True):
                                 object_id=membership_id, email=email, name=name):
             return False
         link = f"{origin}/membresia?activar={token}"
-        threading.Thread(target=send, args=(email, "Activa tu acceso IMAX · QueHay Cine", _email(name, link)),
+        telegram_link = f"https://t.me/{telegram_bot}?start={telegram_start(token)}" if telegram_bot else None
+        threading.Thread(target=send, args=(email, "Activa tu acceso IMAX · QueHay Cine", _email(name, link, telegram_link)),
                          daemon=True).start()
         return True
 
