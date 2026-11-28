@@ -102,14 +102,22 @@ def _membership(kind, data, store, legacy_expiry, done):
         return done(ok, 200, "revisar", f"Importe {data.get('amount')} {data.get('currency')}: se esperaba US${MEMBERSHIP_PRICE}.", account_id)
     if period_end is None or period_end < time.time() - 86400 or period_end > time.time() + 40 * 86400:
         return done(ok, 200, "revisar", "La fecha de fin del mes pagado no es válida.", account_id)
-    how = None
+    how = method = None
     if not account_id:
         account_id, how = store.match_account(email)
+        method = "email"
+        if not account_id and not how.startswith("Hay "):
+            # Paid with another email (often someone else paying): the only request opened just before wins.
+            paid_at = data.get("started_at")
+            paid_at = paid_at if type(paid_at) in (int, float) and math.isfinite(paid_at) else time.time()
+            account_id = store.recent_bmc_account(membership_id, paid_at)
+            if account_id:
+                how, method = "la hora del pedido (pagó con otro email)", "hora"
         if not account_id:
-            return done(ok, 200, "sin_vincular", how + " Vincúlala desde el admin para activar el acceso.")
+            return done(ok, 200, "sin_vincular", how + " Se activará si la persona pega el código sub_ de su recibo, o vincúlala desde el admin.")
     try:
         expires = store.grant_membership(membership_id, account_id, period_end, baseline=legacy_expiry(account_id),
-                                         link_method="email" if how else None)
+                                         link_method=method)
     except PaymentError as error:
         return done(ok, 200, "revisar", str(error), account_id)
     note = f" Vinculada por {how}." if how else ""

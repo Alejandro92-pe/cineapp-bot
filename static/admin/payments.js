@@ -53,7 +53,7 @@
         unlinked.forEach(m=>{const card=el('article',null,'billing-review-card');card.append(el('h3',`${m.name||'Sin nombre'} · ${m.email||'sin email'}`),el('p',`Pagó US$${m.amount} · mes pagado hasta ${day(m.period_end)}. Ninguna cuenta coincide con su email: búscala y vincúlala.`));linkForm(card,m,()=>root.PaymentAdmin.bmc(section));section.append(card);});}
       const members=el('details',null,'billing-settings');members.append(el('summary',`Todas las membresías · ${data.memberships.length}`));
       data.memberships.forEach(m=>{const line=el('div',null,'pp-line');const state=m.status==='active'&&!m.canceled?'Activa':'Cancelada';line.append(el('span',state,'pp-order '+(state==='Activa'?'approved':'rejected')),el('span',`${m.name||'Sin nombre'} · ${m.email||'sin email'}`),el('span','hasta '+day(m.period_end),'pp-date'));
-        line.append(el('small',m.account_id?`Cuenta: ${m.account_name||''} ${m.account_email||''} · vinculada por ${m.link_method==='admin'?'el admin':'email'}`:'Sin cuenta vinculada'));members.append(line);});
+        line.append(el('small',m.account_id?`Cuenta: ${m.account_name||''} ${m.account_email||''} · vinculada por ${({admin:'el admin',hora:'la hora del pedido',recibo:'el código del recibo'})[m.link_method]||'email'}`:'Sin cuenta vinculada'));members.append(line);});
       if(!data.memberships.length)members.append(el('p','Todavía no llegó ninguna membresía.'));
       section.append(members);
       const events=el('details',null,'billing-settings');events.open=problems.length>0;events.append(el('summary',`Avisos de Buy Me a Coffee · ${data.events.length}`));

@@ -217,6 +217,32 @@ class BillingStore:
             return None, f"Hay {len(found)} cuentas con el email {email}: elige la correcta."
         return None, f"Ninguna cuenta de la web usa el email {email}."
 
+    def membership_by_receipt(self, code):
+        """The membership whose Stripe subscription id (BMC psp_id, the sub_… on the receipt) is this code.
+        It is only kept inside the stored webhook payloads, so look there and confirm the exact field."""
+        with self.engine.connect() as c:
+            rows = c.execute(select(bmc_events.c.object_id, bmc_events.c.payload)
+                .where(bmc_events.c.type.like("membership.%"), bmc_events.c.payload.contains(code, autoescape=True))
+                .order_by(bmc_events.c.received_at.desc()).limit(20)).all()
+        for object_id, raw in rows:
+            try:
+                data = json.loads(raw).get("data") or {}
+            except (ValueError, TypeError, AttributeError):
+                continue
+            if data.get("psp_id") == code and object_id:
+                return self.membership(object_id)
+        return None
+
+    def recent_bmc_account(self, membership_id, paid_at, window=1800):
+        """The account behind the only BMC request opened shortly before this payment. Any doubt (two requests,
+        or another unlinked payment in the same window) returns None so the admin decides."""
+        with self.engine.connect() as c:
+            found = set(c.execute(select(orders.c.account_id).where(orders.c.method == "bmc",
+                orders.c.status == "pending_provider", orders.c.created_at.between(paid_at - window, paid_at + 120))).scalars())
+            rivals = c.execute(select(func.count()).select_from(memberships).where(memberships.c.account_id.is_(None),
+                memberships.c.id != str(membership_id), memberships.c.created_at > paid_at - window)).scalar()
+        return next(iter(found)) if len(found) == 1 and not rivals else None
+
     def grant_membership(self, membership_id, account_id, period_end, baseline=0, reviewer=None, link_method=None):
         """Access until the paid period ends (+grace). Idempotent: repeated events never add extra time."""
         now = time.time()

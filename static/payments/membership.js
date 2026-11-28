@@ -28,30 +28,11 @@
     $('guest-note').hidden=AccountSession.state.authenticated;
   }
   async function start(method, button, existing=null) {
-    window.QueHayAnalytics?.event('select_payment_method',{payment_method:method.id});
     if(!AccountSession.state.authenticated){location.href='/cuenta?next=membership';return;}
     if(permanentAccess){$('payment-feedback').textContent='Tu acceso de propietario es permanente. No necesitas comprar.';return;}
     button.disabled=true;$('payment-feedback').textContent='';
-    if(method.id==='bmc'&&!existing){button.disabled=false;askEmail(method);return;}
-    try { const result=existing?{order:existing,local:configuration.local}:await api('/api/payments/orders',{method:method.id});showCheckout(method,result);if(!existing)window.QueHayAnalytics?.event('begin_checkout',{payment_method:method.id,value:method.amount_minor/100,currency:method.currency});await refresh(); }
+    try { const result=existing?{order:existing,local:configuration.local}:await api('/api/payments/orders',{method:method.id});showCheckout(method,result);await refresh(); }
     catch(error){$('payment-feedback').textContent=error.message;}finally{button.disabled=false;}
-  }
-  // BMC memberships carry no purchase code: the payment is linked by the email used in Buy Me a Coffee.
-  function askEmail(method){
-    const content=$('checkout-content');content.replaceChildren();$('checkout-feedback').textContent='';$('checkout-feedback').className='';
-    const title=node('h2','Membresía IMAX');title.id='checkout-title';
-    content.append(title,node('p',amount(method)+' al mes','checkout-amount'),node('p','Se renueva cada mes en Buy Me a Coffee. Puedes cancelarla cuando quieras y conservas el acceso hasta el final del mes pagado.'));
-    const form=document.createElement('form');const field=node('label','Email que usarás en Buy Me a Coffee');
-    const input=document.createElement('input');input.type='email';input.name='email';input.required=true;input.maxLength=80;input.autocomplete='email';
-    input.value=AccountSession.state.user?.email||'';field.append(input);
-    form.append(field,node('p','Con este email vinculamos tu pago a tu cuenta. Escríbelo igual en Buy Me a Coffee.','field-help'));
-    const submit=node('button','Continuar','primary-action');submit.type='submit';form.append(submit);
-    form.onsubmit=async event=>{event.preventDefault();submit.disabled=true;$('checkout-feedback').textContent='';
-      try{const result=await api('/api/payments/orders',{method:'bmc',email:input.value.trim()});showCheckout(method,result);window.QueHayAnalytics?.event('begin_checkout',{payment_method:'bmc',value:method.amount_minor/100,currency:method.currency});await refresh();}
-      catch(error){$('checkout-feedback').textContent=error.message;submit.disabled=false;}};
-    content.append(form);
-    if(!$('payment-dialog').open)$('payment-dialog').showModal();
-    input.focus();
   }
   function showCheckout(method,result) {
     const order=result.order, content=$('checkout-content');content.replaceChildren();$('checkout-feedback').textContent='';
@@ -59,16 +40,22 @@
     const title=node('h2',method.label);title.id='checkout-title';content.append(title,node('p',amount(method),'checkout-amount'),node('p',method.recurring?'Membresía mensual · se renueva cada mes':'30 días · un solo pago · sin renovación automática'));
     if(order.status==='pending_review'){content.append(node('p','Tu operación ya está en revisión. No vuelvas a pagar; consulta el estado en Tus solicitudes.'));}
     else if(method.id==='bmc'){
-      content.replaceChildren(title,node('p',amount(method)+' al mes','checkout-amount'));
-      content.append(node('p','Únete a IMAX en Buy Me a Coffee con este email:'),node('code',order.payer||'',"order-code"));
-      content.append(node('p','Tu acceso se activa solo en unos segundos después del pago. Si usas otro email en Buy Me a Coffee, avísanos para vincularlo.'));
-      const change=node('button','Cambiar email','outline-action');change.type='button';change.onclick=()=>askEmail(method);content.append(change);
+      content.replaceChildren(title,node('p',amount(method)+' al mes','checkout-amount'),node('p','Paga en Buy Me a Coffee y tu acceso se activa solo.'));
       if(result.local){content.append(node('p','Vista previa de pago: esta operación no realiza ningún cobro.'));}
       else{
         if(!result.checkout_url)throw new Error('El enlace de la membresía todavía no está configurado.');
-        const link=node('a','Unirme a IMAX · US$2 al mes','primary-action');link.href=result.checkout_url;link.target='_blank';link.rel='noopener noreferrer';
-        link.onclick=event=>{window.QueHayAnalytics?.event('checkout_redirect',{payment_method:'bmc'});if(window.Telegram?.WebApp?.initData){event.preventDefault();Telegram.WebApp.openLink(link.href,{try_instant_view:false});}};content.append(link);
+        const link=node('a','Pagar en Buy Me a Coffee','primary-action');link.href=result.checkout_url;link.target='_blank';link.rel='noopener noreferrer';
+        link.onclick=event=>{if(window.Telegram?.WebApp?.initData){event.preventDefault();Telegram.WebApp.openLink(link.href,{try_instant_view:false});}};content.append(link);
       }
+      // Paid with another email or by someone else: the sub_… code on the receipt links it.
+      const claim=document.createElement('form');claim.className='claim-form';
+      const field=node('label','¿Ya pagaste y no se activó? Pega el código de tu recibo (empieza con sub_)');
+      const input=document.createElement('input');input.name='code';input.required=true;input.maxLength=70;input.placeholder='sub_…';input.autocomplete='off';input.spellcheck=false;field.append(input);
+      const send=node('button','Activar','outline-action');send.type='submit';claim.append(field,send);
+      claim.onsubmit=async event=>{event.preventDefault();send.disabled=true;$('checkout-feedback').textContent='';$('checkout-feedback').className='';
+        try{await api('/api/payments/bmc/claim',{code:input.value.trim()});$('checkout-feedback').textContent='Listo: tu acceso está activo.';$('checkout-feedback').className='success';claim.remove();await refresh();}
+        catch(error){$('checkout-feedback').textContent=error.message;send.disabled=false;}};
+      content.append(claim);
     }else{
       content.append(node('p','Destinatario: '+method.recipient));
       if(configuration.local)content.append(node('p','Vista previa de pago: no realices transferencias. La confirmación de esta operación es de demostración.'));
@@ -78,7 +65,7 @@
       const form=document.createElement('form');
       [['reference','Número de operación / ID del pago','text'],['payer','Nombre del titular que pagó','text'],['paid_date','Fecha del pago','date']].forEach(([name,label,type])=>{const field=node('label',label);const input=document.createElement('input');input.name=name;input.type=type;input.required=true;input.maxLength=name==='payer'?80:100;if(type==='date')input.value=new Date().toLocaleDateString('en-CA');field.append(input);form.append(field);});
       const submit=node('button','Registrar pago para revisión','primary-action');submit.type='submit';form.append(submit);
-      form.onsubmit=async event=>{event.preventDefault();submit.disabled=true;try{await api(`/api/payments/orders/${order.id}/report`,Object.fromEntries(new FormData(form)));window.QueHayAnalytics?.event('payment_submitted',{payment_method:method.id});$('checkout-feedback').textContent='Solicitud enviada. Verificaremos el ingreso antes de activar tus 30 días.';$('checkout-feedback').className='success';form.remove();await refresh();}catch(error){$('checkout-feedback').textContent=error.message;submit.disabled=false;}};
+      form.onsubmit=async event=>{event.preventDefault();submit.disabled=true;try{await api(`/api/payments/orders/${order.id}/report`,Object.fromEntries(new FormData(form)));$('checkout-feedback').textContent='Solicitud enviada. Verificaremos el ingreso antes de activar tus 30 días.';$('checkout-feedback').className='success';form.remove();await refresh();}catch(error){$('checkout-feedback').textContent=error.message;submit.disabled=false;}};
       content.append(form,node('p','Registrar la operación no activa el acceso inmediatamente. Espera la aprobación del administrador.'));
     }
     if(!$('payment-dialog').open)$('payment-dialog').showModal();

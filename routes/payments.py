@@ -88,12 +88,41 @@ def payment_routes(store, security_store, legacy_expiry, legacy_active=None, tit
             return jsonify(error="Demasiados intentos. Espera unos minutos."), 429
         payer = None
         if method == "bmc":
-            # The membership is linked by the email used in Buy Me a Coffee.
-            payer = str((request.json or {}).get("email") or g.identity["account"].get("email") or "").strip().lower()
-            if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", payer) or len(payer) > 80:
-                return jsonify(error="Escribe el email que usarás en Buy Me a Coffee.", code="email_required"), 400
+            # Optional: the email used in Buy Me a Coffee. Payments from other emails are linked by the time of
+            # this request or by the receipt code (/api/payments/bmc/claim), so nobody is asked for it up front.
+            payer = str((request.json or {}).get("email") or g.identity["account"].get("email") or "").strip().lower() or None
+            if payer and (not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", payer) or len(payer) > 80):
+                return jsonify(error="Revisa el email.", code="email_invalid"), 400
         row = store.create(account_id, method, payer=payer)
         return jsonify(order=public_order(row), checkout_url=checkout_url() if method == "bmc" and not store.local else None, local=store.local)
+
+    def imax_active(member):
+        return (str(member["level_id"]) == membership_level_id() and member["status"] == "active" and not member["canceled"]
+                and (member["period_end"] or 0) > time.time() - 86400)
+
+    @bp.post("/api/payments/bmc/claim")
+    def claim():
+        """«Ya pagué»: the sub_… code on the Buy Me a Coffee receipt links that membership to this account."""
+        account_id = g.identity["account"]["id"]
+        if not security_store.allow_attempt("bmc-claim:"+account_id, 8):
+            return jsonify(error="Demasiados intentos. Espera unos minutos."), 429
+        code = str((request.json or {}).get("code") or "").strip()
+        if not re.fullmatch(r"sub_[A-Za-z0-9]{8,64}", code):
+            return jsonify(error="Pega el código de tu recibo: empieza con sub_"), 400
+        member = store.membership_by_receipt(code)
+        if not member:
+            return jsonify(error="Aún no nos llega ese pago. Espera un minuto y vuelve a probar."), 404
+        if member["account_id"] and member["account_id"] != account_id:
+            return jsonify(error="Ese pago ya activó otra cuenta."), 409
+        if not imax_active(member):
+            return jsonify(error="Ese pago no es una membresía IMAX activa."), 409
+        expires = store.grant_membership(member["id"], account_id, member["period_end"], baseline=legacy_expiry(account_id),
+                                         link_method="recibo")
+        store.log_event("claim-"+member["id"]+"-"+str(int(time.time())), "user.claim", "activado",
+                        "La persona pegó el código de su recibo. Acceso hasta el "
+                        f"{datetime.fromtimestamp(expires, timezone.utc).date().isoformat()}.",
+                        object_id=member["id"], email=member["email"], name=member["name"], account_id=account_id)
+        return jsonify(success=True, expires_at=expires)
 
     @bp.post("/api/payments/orders/<order_id>/report")
     def report(order_id):

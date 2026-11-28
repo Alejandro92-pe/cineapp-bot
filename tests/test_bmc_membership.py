@@ -48,10 +48,53 @@ def test_telegram_account_is_linked_by_email_given_on_the_membership_page(client
     assert system.billing_store.get(order['id'])['status'] == 'approved'
 
 
-def test_bmc_request_requires_an_email(client, system):
+def test_bmc_request_no_longer_asks_for_an_email(client, system):
     auth = tg_login(client)
     result = send(client, '/api/payments/orders', {'method': 'bmc'}, auth.json['csrf_token'])
-    assert result.status_code == 400 and result.json['code'] == 'email_required'
+    assert result.status_code == 200 and result.json['order']['payer'] is None
+    assert send(client, '/api/payments/orders', {'method': 'bmc', 'email': 'no-es-email'}, auth.json['csrf_token']).status_code == 400
+
+
+def test_payment_from_another_email_links_to_the_only_request_opened_just_before(client, system):
+    order, _ = create_order(client)
+    assert webhook(client, member(email='quien-paga@otro.test', started_at=int(time.time()))).json['activated']
+    assert mine(client)['active']
+    assert system.billing_store.get(order['id'])['status'] == 'approved'
+    assert system.billing_store.membership(501)['link_method'] == 'hora'
+
+
+def test_two_open_requests_at_the_same_time_are_left_to_the_admin(client, system):
+    create_order(client)
+    other = system.app.test_client()
+    create_order(other, auth=register(other, email='otra@example.test'))
+    assert webhook(client, member(email='quien-paga@otro.test')).json['activated'] is False
+    assert not mine(client)['active'] and not mine(other)['active']
+    assert system.billing_store.events()[0]['outcome'] == 'sin_vincular'
+
+
+def test_old_requests_are_not_matched_by_time(client, system):
+    order, _ = create_order(client)
+    assert webhook(client, member(email='quien-paga@otro.test', started_at=int(time.time()) + 3 * 3600)).json['activated'] is False
+    assert system.billing_store.get(order['id'])['status'] == 'pending_provider'
+
+
+def test_receipt_code_activates_the_account_that_pastes_it(client, system):
+    auth = register(client)
+    code = 'sub_1AbCdEfGhIjKlMnOp'
+    webhook(client, member(email='quien-paga@otro.test', psp_id=code))
+    assert not mine(client)['active']
+    claim = lambda c, a, value: send(c, '/api/payments/bmc/claim', {'code': value}, a.json['csrf_token'])
+    assert claim(client, auth, 'hola').status_code == 400
+    assert claim(client, auth, 'sub_1ZzZzZzZzZzZzZz').status_code == 404
+    assert claim(client, auth, 'sub_1AbCd_fGhIjKlMnOp').status_code in (400, 404)  # no LIKE wildcards
+    assert claim(client, auth, code).json['success']
+    assert mine(client)['active']
+    assert system.billing_store.membership(501)['link_method'] == 'recibo'
+    assert claim(client, auth, code).json['success']  # pasting it again is harmless
+    other = system.app.test_client(); other_auth = register(other, email='otra@example.test')
+    assert claim(other, other_auth, code).status_code == 409
+    assert not mine(other)['active']
+    assert send(system.app.test_client(), '/api/payments/bmc/claim', {'code': code}).status_code in (401, 403)
 
 
 def test_unknown_email_waits_for_admin_link_and_only_owner_can_link(client, system):
