@@ -55,12 +55,12 @@ def create_vimeus_routes(database, provider, tmdb_get=None):
                 preceding = database.table('episodios').select('id', count='exact', head=True).eq('temporada_id', temporada_id).eq('disponible', True).lt('numero', target[0]['numero']).execute()
                 page = preceding.count // page_size + 1
         # Explicit limit/offset avoids range()'s exclusive end in postgrest 0.13.
-        rows = database.table("episodios").select("id,temporada_id,numero,titulo,sinopsis,imagen_url,duracion,descarga,provider_download_url,playback_url", count="exact").eq("temporada_id", temporada_id).eq("disponible", True).order("numero").limit(page_size).offset((page-1)*page_size).execute()
+        rows = database.table("episodios").select("id,temporada_id,numero,titulo,sinopsis,imagen_url,duracion,descarga,playback_url", count="exact").eq("temporada_id", temporada_id).eq("disponible", True).order("numero").limit(page_size).offset((page-1)*page_size).execute()
         public=[]
         for row in rows.data:
-            item=dict(row);manual=item.pop('descarga',None);provider_link=item.pop('provider_download_url',None)
+            item=dict(row);manual=item.pop('descarga',None)
             link=item.pop('playback_url',None)
-            item['has_download']=bool(manual or provider_link)
+            item['has_download']=bool(manual)  # the provider's own download pages carry malware
             if content[0].get('tipo')=='biblico':
                 from providers.okru import embed_url
                 item['has_playback']=bool(embed_url(link))

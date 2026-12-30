@@ -40,18 +40,21 @@ def test_download_validates_title_episode_and_media(kind,path):
     assert provider_download(row,42,kind) is None
 
 
-def test_download_prefers_manual_and_never_leaks_provider_url(client,system):
+def test_provider_download_is_never_offered_only_the_owners_link(client,system):
     result=import_title(DemoVimeus(),ImportRepository(system.supabase_service),900202,'anime')
     ep=system.supabase_service.rows['episodios'][0]
     provider='https://vimeus.com/d/animes?tmdb=900202&se=1&ep=1'
     system.supabase_service.table('episodios').update({'provider_download_url':provider}).eq('id',ep['id']).execute()
     metadata=send(client,f"/api/episodios/{result['contenido_id']}/{ep['temporada_id']}",method='GET')
-    assert metadata.json['episodios'][0]['has_download']
+    assert metadata.json['episodios'][0]['has_download'] is False
     assert 'provider_download_url' not in metadata.json['episodios'][0]
     tg_login(client);url=f"/api/episode-download/{result['contenido_id']}/{ep['id']}"
-    assert send(client,url,method='GET').json['url']==provider
+    refused=send(client,url,method='GET')
+    assert refused.status_code==404 and 'vimeus' not in refused.get_data(as_text=True)
     system.supabase_service.table('episodios').update({'descarga':'https://mediafire.com/file/manual/file'}).eq('id',ep['id']).execute()
     assert 'mediafire' in send(client,url,method='GET').json['url']
+    metadata=send(client,f"/api/episodios/{result['contenido_id']}/{ep['temporada_id']}",method='GET')
+    assert metadata.json['episodios'][0]['has_download'] is True
 
 
 def test_tmdb_uses_mexico_language_and_does_not_mutate_callers_params():

@@ -6,7 +6,7 @@
   const title=document.createElement('h2');title.textContent=`Descarga · Episodio ${episode.numero}`;
   const form=document.createElement('form');const label=document.createElement('label');label.textContent='Enlace de este episodio';
   const input=document.createElement('input');input.type='url';input.placeholder='https://www.mediafire.com/…';input.maxLength=4096;label.append(input);
-  const hint=document.createElement('p');hint.textContent='Tu enlace tiene prioridad. Déjalo vacío para usar la descarga del catálogo, si existe.';
+  const hint=document.createElement('p');hint.textContent='Solo se ofrece tu enlace. Si lo dejas vacío, el episodio no muestra el botón de descarga.';
   const status=document.createElement('p');status.setAttribute('role','status');
   const save=document.createElement('button');save.type='submit';save.textContent='Guardar enlace';save.disabled=true;
   const cancel=document.createElement('button');cancel.type='button';cancel.textContent='Cancelar';cancel.onclick=()=>dialog.close();
