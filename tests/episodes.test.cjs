@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const {EpisodeController} = require('../static/catalog/episodes.js');
+const {EpisodeController,episodeName} = require('../static/catalog/episodes.js');
 const item = {id:3,tipo:'anime',fuente:'vimeus'};
 const seasons = [{id:1,numero:0,episodios:1},{id:2,numero:1,episodios:60},{id:3,numero:2,episodios:12}];
 const episode = (id, numero) => ({id,numero,titulo:`Episodio ${numero}`});
@@ -61,4 +61,9 @@ test('resume opens only its page and next loads the following block', async()=>{
  assert.equal(calls.length,2);assert.equal(c.state.selected.id,180);
  assert.ok(calls[1].includes('page_size=12'));assert.equal(c.state.start_page,15);
  assert.equal((await c.next()).id,181);assert.ok(calls.at(-1).endsWith('page=16'));
+});
+test('a chapter without its own name is not written twice', () => {
+  assert.equal(episodeName({numero:3,titulo:'Episodio 3'}).title,'Episodio 3');
+  assert.ok(!episodeName({numero:3,titulo:'Episodio 3'}).eyebrow);
+  assert.deepEqual({...episodeName({numero:3,titulo:'Equipo Natrix'})},{eyebrow:'Episodio 3',title:'Equipo Natrix'});
 });

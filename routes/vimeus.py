@@ -52,7 +52,8 @@ def create_vimeus_routes(database, provider, tmdb_get=None):
                 return jsonify(error='Episodio inválido.'), 400
             target = database.table('episodios').select('numero').eq('id', episode_id).eq('temporada_id', temporada_id).eq('disponible', True).limit(1).execute().data
             if target:
-                preceding = database.table('episodios').select('id', count='exact', head=True).eq('temporada_id', temporada_id).eq('disponible', True).lt('numero', target[0]['numero']).execute()
+                # Not head=True: postgrest 0.13 cannot parse the empty answer and resuming a series failed.
+                preceding = database.table('episodios').select('id', count='exact').eq('temporada_id', temporada_id).eq('disponible', True).lt('numero', target[0]['numero']).limit(1).execute()
                 page = preceding.count // page_size + 1
         # Explicit limit/offset avoids range()'s exclusive end in postgrest 0.13.
         rows = database.table("episodios").select("id,temporada_id,numero,titulo,sinopsis,imagen_url,duracion,descarga,playback_url", count="exact").eq("temporada_id", temporada_id).eq("disponible", True).order("numero").limit(page_size).offset((page-1)*page_size).execute()

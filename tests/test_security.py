@@ -227,7 +227,8 @@ def test_concurrent_payment_claim(system):
     assert results.count("new")==1
 
 
-def test_paypal_missing_verification_config_fails_closed(client,system):
-    assert system.paypal_verificar_webhook({},b'{}') is False
+def test_retired_paypal_never_grants_access(client):
     response=send(client,"/webhook/paypal",{"event_type":"PAYMENT.CAPTURE.COMPLETED"})
-    assert response.status_code==400
+    assert response.status_code==410
+    for path in ("/paypal/success","/paypal/cancel"):
+        assert send(client,path,method="GET").headers["Location"].endswith("/membresia")

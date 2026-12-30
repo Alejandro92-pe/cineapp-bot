@@ -29,7 +29,7 @@
   add('Volver a la ficha',close);
   box.append(title,text,actions);frame.before(box);notice=box;
  }
- function close(){clearNotice();++revision;current=null;root.PlayerScreen?.close();const frame=$('iframeReproductor');frame.onload=null;frame.removeAttribute('src');$('inline-player').hidden=true;$('modalDetalle').classList.remove('has-player');}
+ function close(){clearNotice();++revision;current=null;root.PlayerScreen?.close();const frame=$('iframeReproductor');frame.onload=null;frame.removeAttribute('src');$('inline-player').hidden=true;$('modalDetalle').classList.remove('has-player');root.EpisodeBrowser?.refresh?.();}
  async function start(item){
   if(current?.id!==item.id){provider='videoapi';manualProvider=false;tried.clear();}
   const token=++revision;current=item;
@@ -73,7 +73,7 @@
    $('player-download').onclick=()=>selection.episode&&EpisodeDownloads.download(item.id,selection.episode.id);
    $('player-retry').hidden=true;
    $('player-title').textContent=item.titulo+(selection.episode?` · T${selection.season.numero} E${selection.episode.numero}`:'');
-   AccountLibrary.opened(item,selection);
+   item.last_episode=selection.episode?.id;AccountLibrary.opened(item,selection);EpisodeBrowser.refresh?.();
    root.QueHayAnalytics?.event('playback_open',{content_id:String(item.id),content_type:item.tipo});
   }catch(error){if(token!==revision)return;$('inline-player').hidden=false;$('modalDetalle').classList.add('has-player');if(UNAVAILABLE.has(error.code)){unavailable(item,error);return;}$('player-status').textContent=error.message;$('player-retry').hidden=false;$('player-next').hidden=true;}
  }

@@ -3,7 +3,7 @@ from collections import defaultdict
 import time
 from urllib.parse import urlsplit, parse_qs
 from providers.tmdb import trailer_url, tmdb_rating
-from providers.vimeus import ImportFailure, integer
+from providers.vimeus import integer
 from services.episode_numbering import metadata_episode
 
 

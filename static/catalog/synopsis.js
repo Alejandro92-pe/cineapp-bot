@@ -18,12 +18,11 @@ window.CatalogSynopsis = (() => {
     });
   }
   let sequence = 0;
-  function set(host, text, { title = 'Sinopsis', episode = false } = {}) {
+  function set(host, text, { title = 'Sinopsis' } = {}) {
     if (!host) return;
     dispose(host);
     host.replaceChildren();
     host.classList.add('qh-synopsis');
-    host.classList.toggle('qh-synopsis-episode', episode);
     const copy = document.createElement('p');
     copy.id = 'qh-synopsis-' + (++sequence); copy.className = 'qh-synopsis-copy';
     copy.textContent = text || 'Sin sinopsis disponible.';

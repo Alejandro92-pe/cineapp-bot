@@ -9,9 +9,8 @@
 <script src="https://telegram.org/js/telegram-web-app.js" defer></script>
 
 
-<link rel="stylesheet" href="/static/styles.css">
-<link rel="stylesheet" href="/static/catalog/episodes.css">
-<link rel="stylesheet" href="/static/catalog/browse.css">
+<link rel="stylesheet" href="/static/styles.css?v=2">
+<link rel="stylesheet" href="/static/catalog/browse.css?v=2">
 
 
 <meta name="theme-color" content="#080f19">
@@ -23,10 +22,10 @@
 <script src="/static/pwa/install.js?v=2" defer></script>
 <link rel="stylesheet" href="/static/profile/profile.css">
 <link rel="stylesheet" href="/static/catalog/telegram-join.css?v=1">
-<link rel="stylesheet" href="/static/catalog/detail.css?v=videoapi-1">
+<link rel="stylesheet" href="/static/catalog/detail.css?v=episodes-2">
 <link rel="stylesheet" href="/static/catalog/hero.css">
-<link rel="stylesheet" href="/static/catalog/episode-compact.css">
-<link rel="stylesheet" href="/static/catalog/synopsis.css?v=1">
+<link rel="stylesheet" href="/static/catalog/episodes.css?v=2">
+<link rel="stylesheet" href="/static/catalog/synopsis.css?v=2">
 <link rel="stylesheet" href="/static/catalog/player-screen.css?v=2">
 <link rel="stylesheet" href="/static/catalog/artwork.css?v=1">
 <link rel="stylesheet" href="/static/support/access.css">
@@ -67,27 +66,18 @@
 <script src="/static/catalog/hero.js?v=3" defer></script>
 <script src="/static/catalog/browse.js?v=apps1" defer></script>
 <script src="/static/profile/sync.js" defer></script><script src="/static/profile/avatars.js" defer></script><script src="/static/profile/library.js" defer></script>
-<script src="/static/catalog/telegram-join.js?v=2" defer></script><script src="/static/catalog/detail-loader.js?v=own-links-1" defer></script><script src="/static/catalog/share.js?v=1" defer></script><script src="/static/app.js?v=synopsis-1" defer></script><script src="/static/catalog/identity.js?v=1" defer></script>
+<script src="/static/catalog/telegram-join.js?v=2" defer></script><script src="/static/catalog/detail-loader.js?v=episodes-2" defer></script><script src="/static/catalog/share.js?v=1" defer></script><script src="/static/app.js?v=episodes-2" defer></script><script src="/static/catalog/identity.js?v=1" defer></script>
 
 <script>
 document.addEventListener('DOMContentLoaded',()=>window.Telegram?.WebApp?.ready());
 </script>
 
 
-<!-- OVERLAY MENÚ MÁS -->
-<div class="overlay-mas" id="overlayMas">
-    <span class="mas-close" onclick="cerrarMenuMas()">✕</span>
-    <div class="mas-menu">
-        <div class="mas-item" onclick="cerrarMenuMas(); cambiarVista('perfil')">Mi Perfil</div>
-        <div class="mas-item" onclick="cambiarVistaConFiltro('pelicula')">Películas</div>
-        <div class="mas-item" onclick="cambiarVistaConFiltro('serie')">Series</div>
-        <div class="mas-item" onclick="cambiarVistaConFiltro('biblico')">Bíblico</div>
-        <div class="mas-item" onclick="cambiarVistaConFiltro('anime')">Anime</div>
-    </div>
-</div>
-
 <!-- MODAL DETALLE CONTENIDO — Premium Style -->
 <div id="modalDetalle" class="modal-detalle" role="dialog" aria-modal="true" aria-labelledby="detalleTitulo" tabindex="-1">
+
+  <!-- Barra superior: aparece al bajar, detrás del botón volver -->
+  <div class="detail-bar" aria-hidden="true"><span id="detailBarTitle"></span></div>
 
   <!-- Botón volver -->
   <button class="detalle-back" aria-label="Volver al catálogo" onclick="cerrarModalDetalle()">
@@ -101,13 +91,6 @@ document.addEventListener('DOMContentLoaded',()=>window.Telegram?.WebApp?.ready(
     <div class="detalle-hero-contenido">
       <img id="detalleImagen" class="detalle-poster" src="" alt="">
       <div class="detalle-info-hero">
-        <!-- Badge "Ya lo viste" — pequeño, izquierda, sobre año/tipo/rating -->
-        <div id="badgeVisto" style="display:none;align-items:center;gap:4px;
-            background:rgba(16,185,129,0.18);border:1px solid rgba(16,185,129,0.35);
-            border-radius:20px;padding:2px 8px;width:fit-content;margin-bottom:5px">
-          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="3"><path d="M20 6L9 17l-5-5"/></svg>
-          <span style="font-size:10px;color:#10b981;font-weight:600;letter-spacing:0.3px">Ya lo viste</span>
-        </div>
         <div class="detalle-badges-row" id="detalleAnioTipo"></div>
         <div class="detalle-titulo" id="detalleTitulo"></div>
         <div class="detalle-tagline" id="detalleDuracion"></div>
@@ -191,74 +174,6 @@ document.addEventListener('DOMContentLoaded',()=>window.Telegram?.WebApp?.ready(
 
   </div>
 </div>
-
-<!-- MODAL CONTENIDO  -->
-<div id="modalContenido" class="modal-contenido" style="display:none;">
-<div class="modal-card">
-<img id="modalImagen" src="">
-<h2 id="modalTitulo"></h2>
-<p id="modalSinopsis"></p>
-</div>
-</div>
-
-<div id="modal" class="modal hidden">
-
-<div class="modal-content">
-
-<h3 id="modal-title"></h3>
-<p id="modal-message"></p>
-
-<div class="modal-buttons">
-
-<button id="modal-cancel" class="btn-secondary">
-Cancelar
-</button>
-
-<button id="modal-ok" class="btn-primary">
-Ver planes
-</button>
-
-</div>
-
-</div>
-
-</div>
-
-
-<div id="modal-vip-bloqueo" class="modal-vip">
-
-<div class="modal-vip-content">
-
-<div class="modal-icon">
-✋
-</div>
-
-<h3 class="modal-title">
-Contenido VIP
-</h3>
-
-<p>
-Esta película está disponible solo para miembros VIP.
-</p>
-
-<button onclick="irAMembresias()" class="btn-vip">
-
-<svg viewBox="0 0 24 24" width="18" height="18">
-<path d="M2 7l5 5 5-9 5 9 5-5-2 13H4L2 7z"/>
-</svg>
-
-Hazte VIP
-
-</button>
-
-<button onclick="cerrarModalVIP()" class="btn-cancelar">
-Cancelar
-</button>
-
-</div>
-
-</div>
-
 
    <!-- MODAL TRAILER YOUTUBE (embed dentro de la miniapp) -->
   <div id="modalTrailer" style="display:none;position:fixed;inset:0;z-index:99999;

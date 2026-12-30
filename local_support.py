@@ -72,6 +72,8 @@ class Query:
         self.negate = False
         self.embedded_filters, self.embedded_limits = {}, {}
     def select(self, columns="*", **kwargs):
+        if kwargs.get("head"):
+            raise ValueError("postgrest 0.13 cannot parse the empty body of a HEAD count")
         self.columns = columns
         return self
     def eq(self, key, value):
@@ -122,7 +124,7 @@ class Query:
         self.slice = (n, n+size if size is not None else None)
         return self
     def range(self, start, end):
-        self.slice = (start,end+1)
+        self.slice = (start,end)  # postgrest 0.13 leaves the end row out
         return self
     def insert(self, data):
         self.operation, self.payload = "insert", data

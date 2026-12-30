@@ -16,7 +16,6 @@ import time
 import traceback
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
-from datetime import datetime, timedelta, timezone
 
 from flask import Blueprint, request, jsonify
 from security import admin_authenticated
@@ -96,38 +95,6 @@ def enviar_email(dest: str, asunto: str, html: str) -> bool:
         print(f"❌ Email error {dest}: {e}")
         ultimo_error_email["motivo"] = f"Gmail no pudo enviar: {type(e).__name__}: {str(e)[:160]}"
         return False
-
-
-def _html_bienvenida(nombre: str, plan: str, bot_username: str) -> str:
-    return (
-        "<html><body style='font-family:Arial,sans-serif;background:#0d0d0f;color:#f0f0f2;padding:20px'>"
-        "<div style='max-width:460px;margin:0 auto;background:#17171a;border-radius:12px;"
-        "padding:24px;border:1px solid rgba(255,255,255,0.08)'>"
-        f"<h2 style='color:#e8b04b'>🎉 ¡Bienvenido al VIP, {nombre}!</h2>"
-        f"<p style='color:#aaa;line-height:1.6'>Tu membresía "
-        f"<b style='color:#fff'>{plan.upper()}</b> fue activada con éxito.</p>"
-        "<div style='text-align:center;margin:20px 0'>"
-        f"<a href='https://t.me/{bot_username}?start=miniapp' "
-        "style='background:#e8b04b;color:#1a1200;font-weight:700;padding:12px 28px;"
-        "border-radius:8px;text-decoration:none;display:inline-block'>🎬 Ir a la Mini App</a>"
-        "</div></div></body></html>"
-    )
-
-
-def _html_recordatorio(nombre: str, plan: str, monto, bot_username: str) -> str:
-    return (
-        "<html><body style='font-family:Arial,sans-serif;background:#0d0d0f;color:#f0f0f2;padding:20px'>"
-        "<div style='max-width:460px;margin:0 auto;background:#17171a;border-radius:12px;"
-        "padding:24px;border:1px solid rgba(255,255,255,0.08)'>"
-        f"<h2 style='color:#e8b04b'>👋 Hola {nombre},</h2>"
-        f"<p style='color:#aaa;line-height:1.6'>Empezaste a activar tu membresía "
-        f"<b style='color:#fff'>{plan.upper()}</b> (S/{monto}) pero no completaste el pago.</p>"
-        "<div style='text-align:center;margin:20px 0'>"
-        f"<a href='https://t.me/{bot_username}?start=planes' "
-        "style='background:#e8b04b;color:#1a1200;font-weight:700;padding:12px 28px;"
-        "border-radius:8px;text-decoration:none;display:inline-block'>✅ Completar membresía</a>"
-        "</div></div></body></html>"
-    )
 
 
 def _html_mensaje_marketing(nombre: str, mensaje: str, bot_username: str) -> str:

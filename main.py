@@ -1,19 +1,12 @@
-from flask import Flask, request, jsonify, send_from_directory, g, has_request_context
+from flask import Flask, request, jsonify, redirect, send_from_directory, g, has_request_context
 import os
-import smtplib
 import traceback
-from email.mime.multipart import MIMEMultipart
-from email.mime.text import MIMEText
 import telebot
-from telebot.types import ReplyKeyboardMarkup, KeyboardButton, InlineKeyboardMarkup, InlineKeyboardButton
+from telebot.types import InlineKeyboardMarkup, InlineKeyboardButton
 from supabase import create_client
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 import time
-import hmac
-import hashlib
-import re
 import requests
-import threading
 from security import OWNER_ID, install_security, admin_authenticated, owner_access
 from urllib.parse import urlencode, urlsplit
 
@@ -27,7 +20,6 @@ SUPABASE_KEY = os.getenv("SUPABASE_KEY")
 BOT_TOKEN = os.getenv("BOT_TOKEN")
 
 # El propietario es el único administrador, incluso con un entorno antiguo.
-ADMIN_ID = OWNER_ID
 ADMIN_IDS = {OWNER_ID}
 
 SUPABASE_SERVICE_KEY = os.getenv("SUPABASE_SERVICE_KEY")
@@ -44,210 +36,17 @@ def check_admin(data):
     """El ID recibido no autoriza: se exige una sesión verificada."""
     return admin_authenticated()
 
-def is_admin(user_id):
-    """Verifica si un user_id de Telegram es alguno de los admins."""
-    try:
-        return int(user_id) in ADMIN_IDS
-    except (ValueError, TypeError):
-        return False
-
-# Contraseña del panel admin (static/admin.html), validada en backend.
-# Config esto en Render como variable de entorno ADMIN_PASSWORD.
-ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "")
-
-supabase = supabase_service if LOCAL_MODE else create_client(SUPABASE_URL, SUPABASE_KEY)
 # Complete webhook work within the request. Gunicorn already provides concurrency;
 # acknowledging before a background handler finishes hides failures from Telegram.
 bot = LocalBot() if LOCAL_MODE else telebot.TeleBot(BOT_TOKEN, threaded=False)
 
 BOT_USERNAME = os.getenv("BOT_USERNAME", "Popcornqh_admin_bot")
 
-# Zona horaria de Lima (UTC-5)
-LIMA_TZ = timezone(timedelta(hours=-5))
-
-# ============ IDs DE CANALES ============
-GRUPO_SOPORTE_ID   = -1003805629374
-CANAL_PELICULAS_ID = -1003890553566
-CANAL_SERIES_ID    = -1003879512007
-GRUPO_CONTENIDO_ID = -1002991571573
-CANAL_ANIME_ID     = int(os.getenv("CANAL_ANIME_ID", "0"))
+# ============ CANALES DE DIFUSIÓN ============
 CANAL_PUBLICO_ID   = "@mejoresanimesenlatino"
 CANAL_PRIVADO_ID   = -1002503337168
 
 MINIAPP_URL = os.getenv("APP_ORIGIN", "https://cineapp-bot.onrender.com").rstrip("/")
-BMC_URL     = MINIAPP_URL + "/membresia"
-BMC_LINKS = {"mensual": MINIAPP_URL + "/membresia"}
-
-PAYPAL_CLIENT_ID     = os.getenv("PAYPAL_CLIENT_ID", "")
-PAYPAL_CLIENT_SECRET = os.getenv("PAYPAL_CLIENT_SECRET", "")
-PAYPAL_WEBHOOK_ID    = os.getenv("PAYPAL_WEBHOOK_ID", "")
-PAYPAL_MODE          = os.getenv("PAYPAL_MODE", "live")
-PAYPAL_BASE          = "https://api-m.paypal.com" if PAYPAL_MODE == "live" else "https://api-m.sandbox.paypal.com"
-
-PAYPAL_PRECIOS = {
-    "copper":   "3.00",
-    "silver":   "4.50",
-    "gold":     "11.49",
-    "platinum": "22.00",
-    "diamond":  "46.99",
-}
-
-PAYPAL_PLAN_IDS = {
-    "copper":   os.getenv("PAYPAL_PLAN_ID_COPPER",   ""),
-    "silver":   os.getenv("PAYPAL_PLAN_ID_SILVER",   ""),
-    "gold":     os.getenv("PAYPAL_PLAN_ID_GOLD",     ""),
-    "platinum": os.getenv("PAYPAL_PLAN_ID_PLATINUM", ""),
-    "diamond":  os.getenv("PAYPAL_PLAN_ID_DIAMOND",  ""),
-}
-
-_paypal_token_cache = {"token": None, "expires_at": 0}
-
-def paypal_get_token() -> str:
-    import time as _time
-    now = _time.time()
-    if _paypal_token_cache["token"] and now < _paypal_token_cache["expires_at"] - 60:
-        return _paypal_token_cache["token"]
-    resp = requests.post(
-        f"{PAYPAL_BASE}/v1/oauth2/token",
-        auth=(PAYPAL_CLIENT_ID, PAYPAL_CLIENT_SECRET),
-        data={"grant_type": "client_credentials"},
-        timeout=10
-    )
-    resp.raise_for_status()
-    data = resp.json()
-    _paypal_token_cache["token"]      = data["access_token"]
-    _paypal_token_cache["expires_at"] = now + data.get("expires_in", 3600)
-    return _paypal_token_cache["token"]
-
-def paypal_crear_orden(plan: str, telegram_id: int, email: str = "") -> dict:
-    precio = PAYPAL_PRECIOS.get(plan)
-    if not precio:
-        raise ValueError(f"Plan desconocido: {plan}")
-    token = paypal_get_token()
-    render_url = MINIAPP_URL
-    body = {
-        "intent": "CAPTURE",
-        "purchase_units": [{
-            "reference_id": f"{telegram_id}_{plan}",
-            "custom_id":    f"{telegram_id}|{plan}",
-            "description":  f"QuehayApp VIP — Plan {plan.upper()}",
-            "amount": {"currency_code": "USD", "value": precio}
-        }],
-        "application_context": {
-            "brand_name":          "QuehayApp VIP",
-            "locale":              "en-US",
-            "landing_page":        "LOGIN",
-            "shipping_preference": "NO_SHIPPING",
-            "user_action":         "PAY_NOW",
-            "return_url": f"{render_url}/paypal/success",
-            "cancel_url": f"{render_url}/paypal/cancel",
-        }
-    }
-    resp = requests.post(
-        f"{PAYPAL_BASE}/v2/checkout/orders",
-        json=body,
-        headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json", "Prefer": "return=representation"},
-        timeout=15
-    )
-    resp.raise_for_status()
-    orden = resp.json()
-    approve_link = next((l["href"] for l in orden.get("links", []) if l["rel"] == "payer-action"), None)
-    return {"order_id": orden["id"], "approve_url": approve_link}
-
-def paypal_capturar_orden(order_id: str) -> dict:
-    token = paypal_get_token()
-    resp = requests.post(
-        f"{PAYPAL_BASE}/v2/checkout/orders/{order_id}/capture",
-        headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
-        timeout=15
-    )
-    resp.raise_for_status()
-    return resp.json()
-
-def paypal_verificar_webhook(headers: dict, body_bytes: bytes) -> bool:
-    if not PAYPAL_WEBHOOK_ID:
-        return False
-    token = paypal_get_token()
-    verification_body = {
-        "transmission_id":   headers.get("PAYPAL-TRANSMISSION-ID", ""),
-        "transmission_time": headers.get("PAYPAL-TRANSMISSION-TIME", ""),
-        "cert_url":          headers.get("PAYPAL-CERT-URL", ""),
-        "auth_algo":         headers.get("PAYPAL-AUTH-ALGO", ""),
-        "transmission_sig":  headers.get("PAYPAL-TRANSMISSION-SIG", ""),
-        "webhook_id":        PAYPAL_WEBHOOK_ID,
-        "webhook_event":     __import__("json").loads(body_bytes),
-    }
-    resp = requests.post(
-        f"{PAYPAL_BASE}/v1/notifications/verify-webhook-signature",
-        json=verification_body,
-        headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
-        timeout=10
-    )
-    if resp.ok:
-        result = resp.json().get("verification_status")
-        return result == "SUCCESS"
-    return False
-
-def paypal_crear_suscripcion(plan: str, telegram_id: int, email: str = "") -> dict:
-    plan_id = PAYPAL_PLAN_IDS.get(plan, "")
-    if not plan_id:
-        raise ValueError(
-            f"No hay PAYPAL_PLAN_ID configurado para el plan '{plan}'. "
-            f"Agrega la variable PAYPAL_PLAN_ID_{plan.upper()} en Render."
-        )
-    token = paypal_get_token()
-    render_url = MINIAPP_URL
-    body = {
-        "plan_id":   plan_id,
-        "custom_id": f"{telegram_id}|{plan}",
-        "application_context": {
-            "brand_name":          "QH Membership",
-            "locale":              "en-US",
-            "shipping_preference": "NO_SHIPPING",
-            "user_action":         "SUBSCRIBE_NOW",
-            "return_url": f"{render_url}/paypal/success",
-            "cancel_url": f"{render_url}/paypal/cancel",
-        }
-    }
-    resp = requests.post(
-        f"{PAYPAL_BASE}/v1/billing/subscriptions",
-        json=body,
-        headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json", "Prefer": "return=representation"},
-        timeout=15
-    )
-    resp.raise_for_status()
-    sub = resp.json()
-    approve_link = next((l["href"] for l in sub.get("links", []) if l["rel"] == "approve"), None)
-    return {"subscription_id": sub.get("id"), "approve_url": approve_link, "status": sub.get("status")}
-
-def paypal_cancelar_suscripcion(subscription_id: str, motivo: str = "Cancelado por el usuario") -> bool:
-    try:
-        token = paypal_get_token()
-        resp  = requests.post(
-            f"{PAYPAL_BASE}/v1/billing/subscriptions/{subscription_id}/cancel",
-            json={"reason": motivo},
-            headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
-            timeout=10
-        )
-        return resp.status_code == 204
-    except Exception as e:
-        print(f"⚠️ Error cancelando suscripción {subscription_id}: {e}")
-        return False
-
-def paypal_obtener_suscripcion(subscription_id: str) -> dict:
-    token = paypal_get_token()
-    resp  = requests.get(
-        f"{PAYPAL_BASE}/v1/billing/subscriptions/{subscription_id}",
-        headers={"Authorization": f"Bearer {token}"},
-        timeout=10
-    )
-    resp.raise_for_status()
-    return resp.json()
-
-GMAIL_USER      = os.getenv("GMAIL_USER", "")
-GMAIL_PASSWORD  = os.getenv("GMAIL_PASSWORD", "")
-GMAIL_FROM_NAME = "QuehayApp VIP"
-
 
 # ============ TMDB HELPERS ============
 TMDB_BASE = "https://api.themoviedb.org/3"
@@ -359,26 +158,30 @@ def enviar_contenido_al_canal(item: dict):
 
 # ============ PROGRAMADOR AUTOMÁTICO 3x DÍA ============
 
+def _todas_las_filas(consulta):
+    """Every row of a query: Supabase returns 1000 at most per request."""
+    filas, tramo = [], 1000
+    while True:
+        lote = consulta().limit(tramo).offset(len(filas)).execute().data or []
+        filas += lote
+        if len(lote) < tramo:
+            return filas
+
+
 def obtener_siguiente_contenido_a_publicar():
-    ahora_lima = datetime.now(LIMA_TZ)
-    print(f"DEBUG cron: ahora Lima={ahora_lima.strftime('%Y-%m-%d %H:%M')}")
-    todos_publicados = supabase_service.table("publicaciones_canal").select("contenido_id").execute()
-    ids_historicos = list({p["contenido_id"] for p in todos_publicados.data})
-    print(f"DEBUG cron: publicados históricos: {len(ids_historicos)} ítems")
-    total_res = supabase_service.table("contenido").select("id", count="exact").eq("disponible", True).execute()
-    total_disponibles = total_res.count or 0
-    if len(ids_historicos) >= total_disponibles and total_disponibles > 0:
-        print(f"🔄 Catálogo completo publicado ({total_disponibles} ítems). Reiniciando ciclo...")
+    """Newest available title not yet sent to the channel; starts over once all were sent."""
+    publicados = {p["contenido_id"] for p in _todas_las_filas(
+        lambda: supabase_service.table("publicaciones_canal").select("contenido_id").order("id"))}
+    disponibles = [c["id"] for c in _todas_las_filas(
+        lambda: supabase_service.table("contenido").select("id").eq("disponible", True)
+        .order("año", desc=True).order("id", desc=True))]
+    if not disponibles:
+        return None
+    pendiente = next((i for i in disponibles if i not in publicados), None)
+    if pendiente is None:
         supabase_service.table("publicaciones_canal").delete().neq("id", 0).execute()
-        ids_historicos = []
-    query = supabase_service.table("contenido").select("*").eq("disponible", True)
-    for excluido_id in ids_historicos:
-        query = query.neq("id", excluido_id)
-    resultado = query.order("año", desc=True).order("id", desc=True).limit(1).execute()
-    if resultado.data:
-        print(f"DEBUG cron: siguiente a publicar: {resultado.data[0]['titulo']} (id={resultado.data[0]['id']})")
-    else:
-        print("DEBUG cron: sin contenido disponible")
+        pendiente = disponibles[0]
+    resultado = supabase_service.table("contenido").select("*").eq("id", pendiente).execute()
     return resultado.data[0] if resultado.data else None
 
 def registrar_publicacion(contenido_id: int):
@@ -392,7 +195,7 @@ def registrar_publicacion(contenido_id: int):
         print(f"⚠️ Error registrando publicación: {e}")
 
 # ============ FLASK APP ============
-from marketing import marketing_bp, init_marketing, enviar_email as _enviar_email_mkt, _html_bienvenida as _html_bienvenida_mkt
+from marketing import marketing_bp, init_marketing
 
 app = Flask(__name__)
 app.config['VIDEOAPI_ENABLED'] = os.getenv('VIDEOAPI_ENABLED', 'true').lower() == 'true'
@@ -693,10 +496,6 @@ def api_importar_tmdb():
     try:
         data = request.get_json(force=True, silent=True) or {}
         try:
-            admin_id = int(data.get("admin_id", 0))
-        except (ValueError, TypeError):
-            admin_id = 0
-        try:
             tmdb_id = int(data.get("tmdb_id", 0))
         except (ValueError, TypeError):
             tmdb_id = 0
@@ -833,39 +632,15 @@ def api_eliminar_temporada():
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
-# ============================================================
-# WEBHOOK PAYPAL
-# ============================================================
-
+# PayPal is retired. Old links and notifications still land here, so answer them plainly.
 @app.route("/webhook/paypal", methods=["POST"])
 def webhook_paypal():
-    if not paypal_verificar_webhook(request.headers, request.get_data()):
-        return jsonify(error="Firma no válida."), 400
     return jsonify(error="PayPal y las suscripciones anteriores están retirados."), 410
 
 @app.route("/paypal/success", methods=["GET"])
-def paypal_success():
-    return f"""<html><head><meta charset="utf-8">
-    <meta http-equiv="refresh" content="3;url=https://t.me/{BOT_USERNAME}">
-    <style>body{{font-family:Arial;background:#0d0d0f;color:#f0f0f2;display:flex;
-    align-items:center;justify-content:center;min-height:100vh;margin:0;text-align:center}}</style>
-    </head><body><div>
-    <div style="font-size:52px">🎉</div>
-    <h2 style="color:#e8b04b">¡Pago completado!</h2>
-    <p style="color:#aaa">Tu membresía se activará en segundos.<br>Redirigiendo al bot...</p>
-    </div></body></html>""", 200
-
 @app.route("/paypal/cancel", methods=["GET"])
-def paypal_cancel():
-    return f"""<html><head><meta charset="utf-8">
-    <meta http-equiv="refresh" content="3;url=https://t.me/{BOT_USERNAME}">
-    <style>body{{font-family:Arial;background:#0d0d0f;color:#f0f0f2;display:flex;
-    align-items:center;justify-content:center;min-height:100vh;margin:0;text-align:center}}</style>
-    </head><body><div>
-    <div style="font-size:52px">↩️</div>
-    <h2 style="color:#aaa">Pago cancelado</h2>
-    <p style="color:#666">No se realizó ningún cargo. Regresando al bot...</p>
-    </div></body></html>""", 200
+def paypal_retired():
+    return redirect("/membresia")
 
 @app.route("/api/admin/marketing/crear_pago_paypal", methods=["POST"])
 def api_crear_pago_paypal():
@@ -900,6 +675,7 @@ def cron_verificar_vencimientos():
                            vimeus_alive=importer_vimeus_alive))
         return "OK", 200
     except Exception as e:
+        app.logger.error("Import cron failed: %s", type(e).__name__)
         return "Error", 500
 
 def verificar_vencimientos():
@@ -955,7 +731,7 @@ def api_usuario():
                 if plan_res.data:
                     membresia["membresias_planes"] = plan_res.data[0]
         return jsonify({"usuario": usuario, "membresia": membresia}), 200
-    except Exception as e:
+    except Exception:
         return jsonify({"error": "Error interno"}), 500
 
 @app.route("/api/planes", methods=["GET"])

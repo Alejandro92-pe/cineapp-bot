@@ -36,7 +36,7 @@ class HeroRotation:
             candidates = []
             offset = 0
             while True:
-                rows = self.movies('id,imagen_url,backdrop_url').order('id').range(offset, offset+499).execute().data
+                rows = self.movies('id,imagen_url,backdrop_url').order('id').limit(500).offset(offset).execute().data
                 candidates.extend(row['id'] for row in rows if row.get('backdrop_url') or row.get('imagen_url'))
                 if len(rows) < 500:
                     break

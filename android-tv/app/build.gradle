@@ -8,7 +8,7 @@ def live = previewOrigin == 'https://app.quehay.live'
 def privateHost = host ==~ /(?:10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})/
 if (startupCheck && previewOrigin == 'http://127.0.0.1:5031') privateHost = true
 if (!live && (!privateHost || host.tokenize('.').any { it.toInteger() > 255 } || parsed.scheme != 'http' || parsed.port < 1 || parsed.port > 65535 || parsed.rawPath || parsed.rawQuery || parsed.rawFragment || parsed.rawUserInfo)) {
-    throw new GradleException('Solo se admite el dominio HTTPS oficial o un origen HTTP privado de prueba con puerto explÃ­cito.')
+    throw new GradleException('Solo se admite el dominio HTTPS oficial o un origen HTTP privado de prueba con puerto explícito.')
 }
 if (startupCheck && previewOrigin != 'http://127.0.0.1:5031') throw new GradleException('Las pruebas nativas solo admiten origen local.')
 android {

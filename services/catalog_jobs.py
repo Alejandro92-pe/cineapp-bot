@@ -193,7 +193,7 @@ class DurableQueue:
                 attempts = row['attempts']+1
                 with self.engine.begin() as c:
                     c.execute(update(jobs).where(target).values(status='failed' if attempts >= 3 else pending,
-                        attempts=attempts, ready=self.clock()+min(3600, 300*2**attempts), note='ImportaciÃ³n incompleta. Revisar el tÃ­tulo; no se publica un conjunto parcial.'))
+                        attempts=attempts, ready=self.clock()+min(3600, 300*2**attempts), note='Importación incompleta. Revisar el título; no se publica un conjunto parcial.'))
                 result = {'review': True}
             return {**result, 'queue': self.summary(), 'discovery_review': discovery_review}
 
@@ -219,7 +219,7 @@ class CachedTransport(PacedTransport):
 
 def run_production_batch(queue, database, vimeus_key, tmdb_key):
     if not vimeus_key or not tmdb_key:
-        raise ImportFailure('Faltan las claves de importaciÃ³n.')
+        raise ImportFailure('Faltan las claves de importación.')
     transport = CachedTransport(queue, seconds=1.5, max_seconds=18)
     provider, tmdb = VimeusClient(vimeus_key, transport), TMDBClient(tmdb_key, transport)
     def publish(doc):

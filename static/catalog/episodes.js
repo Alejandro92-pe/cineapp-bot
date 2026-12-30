@@ -62,74 +62,121 @@
     }
     fail(error) { this.state = { ...this.state, error: error.message, loading: false, fetching: false }; this.render(this.state); }
   }
-  if (typeof module !== 'undefined') module.exports = { EpisodeController };
+  // Many imported titles are just "Episodio 3": do not print the number twice.
+  function episodeName(ep) {
+    const title = String(ep.titulo || '').trim(), number = Number(ep.numero);
+    const generic = title.match(/^(?:episodio|cap[ií]tulo|episode)\s*0*(\d+)\.?$/i);
+    if (!title || (generic && Number(generic[1]) === number)) return { eyebrow: '', title: `Episodio ${number}` };
+    return { eyebrow: `Episodio ${number}`, title };
+  }
+  if (typeof module !== 'undefined') module.exports = { EpisodeController, episodeName };
   if (!root.document) return;
-  function actionButton(label,path){
-    const button=document.createElement('button');button.type='button';button.title=label;button.setAttribute('aria-label',label);
-    const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');
-    const shape=document.createElementNS('http://www.w3.org/2000/svg','path');shape.setAttribute('d',path);svg.append(shape);button.append(svg);return button;
+  const el = (tag, className, text) => {
+    const node = document.createElement(tag); if (className) node.className = className;
+    if (text !== undefined) node.textContent = text; if (tag === 'button') node.type = 'button'; return node;
+  };
+  function icon(path) {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true');
+    const shape = document.createElementNS('http://www.w3.org/2000/svg', 'path'); shape.setAttribute('d', path); svg.append(shape); return svg;
+  }
+  function actionButton(label, path) {
+    const button = el('button'); button.title = label; button.setAttribute('aria-label', label); button.append(icon(path)); return button;
   }
   const fetchData = async url => {
     const response = await fetch(url); const data = await response.json();
     if (!response.ok) throw new Error(data.error || 'No se pudieron cargar los capítulos.');
     return data;
   };
+  const opened = new Set(); // Synopses the visitor expanded; they survive a redraw.
+
+  function episodeRow(state, ep) {
+    const pending = ep.has_playback === false, name = episodeName(ep);
+    const selected = state.selected?.id === ep.id;
+    const playing = selected && Boolean(document.getElementById('iframeReproductor')?.hasAttribute('src'));
+    const resume = !playing && state.item.last_episode === ep.id;
+    // `episode-row` and aria-pressed are also read by the Android app to page the list.
+    const row = el('article', 'episode-row ep' + (playing || resume ? ' is-current' : '') + (pending ? ' is-pending' : ''));
+    const open = el('button', 'ep-open'); open.dataset.focus = 'play-' + ep.id; open.disabled = pending;
+    open.setAttribute('aria-label', `Reproducir episodio ${ep.numero}: ${ep.titulo}`);
+    open.setAttribute('aria-pressed', String(selected));
+    open.onclick = () => { controller.select(ep.id); root.InlinePlayback.start(state.item); };
+    const thumb = el('span', 'ep-thumb');
+    const image = el('img'); image.src = safeImageSrc(ep.imagen_url || state.item.backdrop_url || state.item.imagen_url); image.alt = ''; image.loading = 'lazy';
+    image.onerror = () => { image.onerror = null; image.src = '/static/placeholder.svg'; };
+    thumb.append(image);
+    if (!pending) { const play = el('span', 'ep-play'); play.append(icon('M8 5v14l11-7z')); thumb.append(play); }
+    if (ep.duracion) thumb.append(el('span', 'ep-time', `${ep.duracion} min`));
+    if (playing || resume) thumb.append(el('span', 'ep-chip', playing ? 'Viendo' : 'Continuar'));
+    open.append(thumb); row.append(open);
+
+    const body = el('div', 'ep-body'), head = el('div', 'ep-head'), titles = el('div', 'ep-titles');
+    // Phones read the length here; from 700px it sits on the picture (.ep-time).
+    const eyebrow = el('span', 'ep-eyebrow'); if (name.eyebrow) eyebrow.append(el('span', '', name.eyebrow));
+    if (ep.duracion) eyebrow.append(el('span', 'ep-min', `${ep.duracion} min`));
+    if (eyebrow.children.length) titles.append(eyebrow);
+    titles.append(el('strong', 'ep-title', name.title));
+    if (pending) titles.append(el('span', 'ep-eyebrow', 'Vídeo pendiente'));
+    head.append(titles);
+    const actions = el('div', 'ep-actions');
+    if (ep.has_download) {
+      const download = actionButton(`Descargar episodio ${ep.numero}`, 'M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5');
+      download.onclick = () => root.EpisodeDownloads.download(state.item.id, ep.id); actions.append(download);
+    }
+    if (root.AccountSession?.state.is_admin) {
+      const edit = actionButton(`Editar descarga del episodio ${ep.numero}`, 'm14 5 5 5M4 20l4-1L20 7a2 2 0 0 0-4-4L4 15z');
+      edit.onclick = () => root.EpisodeDownloads.edit(state.item.id, ep, () => controller.render(controller.state)); actions.append(edit);
+    }
+    if (actions.children.length) head.append(actions);
+    body.append(head);
+    if (ep.sinopsis) {
+      const synopsis = el('button', 'ep-synopsis'); synopsis.dataset.focus = 'text-' + ep.id; synopsis.append(el('span', '', ep.sinopsis));
+      const show = () => { const on = opened.has(ep.id); synopsis.classList.toggle('is-open', on); synopsis.setAttribute('aria-expanded', String(on)); };
+      synopsis.title = 'Ver la sinopsis completa';
+      synopsis.onclick = () => { opened.has(ep.id) ? opened.delete(ep.id) : opened.add(ep.id); show(); };
+      show(); body.append(synopsis);
+    }
+    row.append(body); return row;
+  }
+
   const controller = new EpisodeController(fetchData, state => {
     const wrap = document.getElementById('detalleTemporadasWrap');
     const play = document.getElementById('btnVerAhora');
     if (!wrap || !play) return;
-    root.CatalogSynopsis?.dispose(wrap);
+    const focused = wrap.contains(document.activeElement) ? document.activeElement.dataset.focus : '';
     wrap.replaceChildren(); wrap.style.display = state.item && !(state.item.tipo==='biblico'&&!state.loading&&!state.seasons.length) ? 'block' : 'none';
     play.disabled = Boolean(state.item && (state.loading || state.selected?.has_playback===false || (!state.selected && !['vimeus','okru'].includes(state.item.fuente))));
     const download=document.getElementById('btnDescargar');if(download&&state.item?.tipo==='biblico')download.style.display=state.seasons.length?'none':state.item.has_download?'inline-flex':'none';
     play.setAttribute('aria-label',state.selected ? `Reproducir temporada ${state.season.numero}, episodio ${state.selected.numero}` : 'Reproducir');
     play.querySelector('.action-label').textContent='Reproducir';
-    if (!state.item) return;
-    const top = document.createElement('div'); top.className = 'episodes-toolbar';
-    const heading = document.createElement('h2'); heading.textContent = 'Episodios'; top.append(heading);
+    if (!state.item) { opened.clear(); return; }
+
+    const top = el('div', 'ep-toolbar'), heading = el('div');
+    heading.append(el('h2', '', 'Episodios'));
+    const status = el('p', 'ep-count'); status.setAttribute('role', 'status');
+    status.textContent = state.error || (state.loading ? 'Cargando capítulos…' : state.episodes.length ?
+      `${state.total} ${state.total === 1 ? 'episodio' : 'episodios'}` : 'Los episodios de este título aún no están disponibles.');
+    heading.append(status); top.append(heading);
     if (state.seasons.length) {
-      const label = document.createElement('label'); label.textContent = 'Temporada';
-      const select = document.createElement('select'); select.setAttribute('aria-label', 'Seleccionar temporada');
-      state.seasons.forEach(s => { const option = document.createElement('option'); option.value = s.id;
-        option.textContent = `${s.numero===0?'Especiales':'Temporada '+s.numero} · ${s.episodios || 0} cap.`; select.append(option); });
+      const select = el('select', 'ep-season'); select.dataset.focus = 'season'; select.setAttribute('aria-label', 'Seleccionar temporada');
+      state.seasons.forEach(s => { const option = el('option', '', `${s.numero===0?'Especiales':'Temporada '+s.numero} · ${s.episodios || 0} cap.`); option.value = s.id; select.append(option); });
       if (state.season) select.value = state.season.id;
-      select.onchange = () => controller.season(select.value); label.append(select); top.append(label);
+      select.onchange = () => controller.season(select.value); top.append(select);
     }
     wrap.append(top);
-    const status = document.createElement('p'); status.className = 'episodes-status'; status.setAttribute('role', 'status');
-    status.textContent = state.error || (state.loading ? 'Cargando capítulos…' : state.episodes.length ?
-      `${state.total} episodios` : 'Los episodios de este título aún no están disponibles.');
-    wrap.append(status);
-    if(state.start_page>1){const first=document.createElement('button');first.type='button';first.className='episodes-more';first.textContent='Ver desde el primer capítulo';first.onclick=()=>controller.season(state.season.id);wrap.append(first);}
-    const grid = document.createElement('div'); grid.className = 'episodes-grid';
-    state.episodes.forEach(ep => {
-      const row = document.createElement('article');row.className='episode-row';
-      const button = document.createElement('button'); button.type = 'button'; button.className = 'episode-card';
-      button.setAttribute('aria-label',`Reproducir episodio ${ep.numero}: ${ep.titulo}`);
-      button.title=ep.has_playback===false?'Vídeo pendiente':ep.sinopsis||ep.titulo;button.disabled=ep.has_playback===false;
-      button.setAttribute('aria-pressed', String(state.selected?.id === ep.id)); button.onclick = () => {controller.select(ep.id);root.InlinePlayback.start(state.item);};
-      const number = document.createElement('span'); number.className = 'episode-number'; number.textContent = String(ep.numero).padStart(2, '0');
-      const thumb=document.createElement('span');thumb.className='episode-thumb';
-      const image=document.createElement('img');image.src=safeImageSrc(ep.imagen_url||state.item.imagen_url);image.alt='';image.loading='lazy';image.onerror=()=>{image.onerror=null;image.src='/static/placeholder.svg';};thumb.append(image,number);
-      const info = document.createElement('span'); info.className = 'episode-info';
-      const title = document.createElement('strong'); title.textContent = ep.titulo; info.append(title);
-      const small = document.createElement('span'); small.textContent = ep.has_playback===false ? 'Vídeo pendiente' : ep.duracion ? `${ep.duracion} min` : `Temporada ${state.season.numero}`; info.append(small);
-      const icon = document.createElement('span'); icon.textContent = state.selected?.id === ep.id ? '✓' : '▷'; icon.setAttribute('aria-hidden', 'true');
-      button.append(thumb, info, icon); row.append(button);
-      const actions=document.createElement('div');actions.className='episode-actions';
-      if(ep.has_download){const download=actionButton(`Descargar episodio ${ep.numero}`,'M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5');download.onclick=()=>root.EpisodeDownloads.download(state.item.id,ep.id);actions.append(download);}
-      if(root.AccountSession?.state.is_admin){const edit=actionButton(`Editar descarga del episodio ${ep.numero}`,'m14 5 5 5M4 20l4-1L20 7a2 2 0 0 0-4-4L4 15z');edit.onclick=()=>root.EpisodeDownloads.edit(state.item.id,ep,()=>controller.render(controller.state));actions.append(edit);}
-      if(actions.children.length)row.append(actions);
-      if(ep.sinopsis){const synopsis=document.createElement('div');row.append(synopsis);root.CatalogSynopsis.set(synopsis,ep.sinopsis,{title:`Episodio ${ep.numero}: ${ep.titulo}`,episode:true});}
-      grid.append(row);
-    });
+    if (state.start_page > 1) {
+      const first = el('button', 'episodes-more', 'Ver desde el primer capítulo'); first.onclick = () => controller.season(state.season.id); wrap.append(first);
+    }
+    const grid = el('div', 'ep-grid');
+    if (state.loading) for (let i = 0; i < 6; i++) { const ghost = el('div', 'ep ep-ghost'); ghost.setAttribute('aria-hidden', 'true'); ghost.append(el('span', 'ep-thumb'), el('span', 'ep-body')); grid.append(ghost); }
+    else grid.append(...state.episodes.map(ep => episodeRow(state, ep)));
     wrap.append(grid);
     if (state.has_next || state.error) {
-      const more = document.createElement('button'); more.type = 'button'; more.className = 'episodes-more'; more.disabled = state.fetching;
-      more.textContent = state.fetching ? 'Cargando…' : state.error ? 'Reintentar' : 'Ver más capítulos';
+      const more = el('button', 'episodes-more', state.fetching ? 'Cargando…' : state.error ? 'Reintentar' : 'Ver más capítulos'); more.dataset.focus = 'more'; more.disabled = state.fetching;
       more.onclick = () => state.season ? controller.more() : controller.mount(state.item); wrap.append(more);
     }
+    if (focused) wrap.querySelector(`[data-focus="${focused}"]`)?.focus({ preventScroll: true });
   });
   root.EpisodeBrowser = { mount: item => controller.mount(item), reset: () => controller.reset(),next:()=>controller.next(),hasNext:()=>controller.hasNext(),
+    refresh: () => controller.render(controller.state),
     selection: () => ({ episode: controller.state.selected, season: controller.state.season }) };
 })(typeof window === 'undefined' ? {} : window);

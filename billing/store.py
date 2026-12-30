@@ -180,15 +180,6 @@ class BillingStore:
             c.execute(ins(bmc_events).values(**values).on_conflict_do_update(index_elements=[bmc_events.c.id],
                 set_={k: v for k, v in values.items() if k != "id"}))
 
-    def first_time(self, event_id, kind, outcome, detail="", **context):
-        """Write a log line only if this id was never written. True the first time (safe under parallel webhooks)."""
-        ins = sqlite_insert if self.local else pg_insert
-        values = dict(id=str(event_id)[:64], type=kind[:40], outcome=outcome[:20], detail=detail[:400], received_at=_tick(),
-                      object_id=str(context.get("object_id"))[:40] if context.get("object_id") is not None else None,
-                      email=(context.get("email") or None), name=(str(context["name"])[:120] if context.get("name") else None))
-        with self.engine.begin() as c:
-            return c.execute(ins(bmc_events).values(**values).on_conflict_do_nothing().returning(bmc_events.c.id)).first() is not None
-
     def events(self, limit=200):
         cols = [col for col in bmc_events.c if col.name != "payload"]
         with self.engine.connect() as c:

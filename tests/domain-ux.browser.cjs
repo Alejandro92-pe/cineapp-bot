@@ -40,15 +40,15 @@ const item={id:990050,titulo:'Una historia para volver',tipo:'serie',fuente:'okr
    await title.evaluate(el=>{document.getElementById('modalDetalle').scrollTop+=el.getBoundingClientRect().top-120;});
    await page.screenshot({path:`${out}/title-${width}.png`,fullPage:false});
    const episode=page.locator('.episode-row').first();
-   const read=episode.locator('.qh-synopsis-toggle');await read.click();
+   const read=episode.locator('.ep-synopsis');await read.click();
    assert.equal(await read.getAttribute('aria-expanded'),'true');
    await page.screenshot({path:`${out}/expanded-${width}.png`,fullPage:false});
-   assert.equal(await episode.locator('.episode-card').isDisabled(),true);
+   assert.equal(await episode.locator('.ep-open').isDisabled(),true);
    assert.equal(await page.locator('[aria-label="Seleccionar temporada"]').inputValue(),'20');
    assert.deepEqual(await page.evaluate(()=>[window.__plays,window.__downloads]),[0,0]);
    assert.equal(api,requestsBefore,'reading must not request APIs');
    await read.click();
-   assert.equal(await page.locator('.episode-row').nth(1).locator('.qh-synopsis-toggle').isVisible(),false);
+   assert.equal(await read.getAttribute('aria-expanded'),'false');
    await episode.locator('[aria-label="Descargar episodio 1"]').click();
    assert.equal(await page.evaluate(()=>window.__downloads),1);
    await page.screenshot({path:`${out}/synopsis-${width}.png`,fullPage:false});

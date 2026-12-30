@@ -25,13 +25,13 @@ test('home starts while account sync is pending; no legacy startup requests',asy
   URLSearchParams,location:{search:''},navigationStarted:false,userId:null,membresiaActiva:null,
   cambiarVista:view=>{pages.push(view);context.navigationStarted=true},document:{getElementById:()=>null},
   console:{log(){},error(){}},fetch:async path=>{calls.push(path);return {ok:true,json:async()=>({active:true,permanent:true})}},
-  inicializarUserChip(){},actualizarBadge(){},configurarFooter(){},configurarEventosFooter(){}};
+  inicializarUserChip(){}};
  const source=fs.readFileSync('static/app.js','utf8');
- vm.runInNewContext(source.slice(source.indexOf('async function iniciar()'),source.indexOf('function actualizarBadge()')),context);
+ vm.runInNewContext(source.slice(source.indexOf('async function iniciar()'),source.indexOf('// Name and badge')),context);
  const pending=context.iniciar();assert.deepEqual(pages,['inicio']);assert.deepEqual(calls,[]);
  release();await pending;
  assert.deepEqual(calls,['/api/payments/mine']);
- assert.equal(context.membresiaActiva.membresias_planes.nombre,'Propietario');
+ assert.equal(context.membresiaActiva.permanente,true);
 });
 
 test('detail is visible before chapters finish and does not wait for account sync',async()=>{
@@ -39,7 +39,7 @@ test('detail is visible before chapters finish and does not wait for account syn
  function node(){return {style:{},classList:{values:new Set(),contains(x){return this.values.has(x)},add(x){this.values.add(x)},toggle(){}},querySelector:()=>({focus(){},setAttribute(){}}),setAttribute(){}};}
  const doc={activeElement:{},body:{style:{}},getElementById:id=>{if(!nodes.has(id))nodes.set(id,node());return nodes.get(id)}};
  let release;
- const context={document:doc,detalleOpenRevision:0,contenidoSeleccionado:null,detallePreviousFocus:null,
+ const context={window:{},document:doc,detalleOpenRevision:0,contenidoSeleccionado:null,detallePreviousFocus:null,
   fetch:async()=>({ok:true,json:async()=>({data:[{id:7,titulo:'Historia',tipo:'anime'}]})}),
   DetailAssets:{ready:async()=>{}},AccountSession:{ready:new Promise(()=>{})},InlinePlayback:{close(){}},
   CatalogArtwork:{detail(){}},CatalogSynopsis:{set(){}},

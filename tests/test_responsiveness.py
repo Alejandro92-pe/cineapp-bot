@@ -1,4 +1,5 @@
 import os
+import pytest
 from conftest import send
 
 
@@ -57,3 +58,9 @@ def test_real_postgrest_transport_has_no_missing_episode_at_page_boundary(client
         ids.extend(e['id'] for e in result['episodios'])
     assert ids==list(range(1,26))
     rest.session.close()
+
+
+def test_local_database_rejects_what_the_real_client_cannot_answer(system):
+    """head=True worked here and failed in production, so resuming a series broke unnoticed."""
+    with pytest.raises(ValueError):
+        system.supabase_service.table('episodios').select('id',count='exact',head=True)
