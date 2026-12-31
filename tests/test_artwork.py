@@ -1,7 +1,7 @@
 import copy
 from types import SimpleNamespace
 from services.artwork import ArtworkMaintenance, SNAPSHOT, metadata_for
-from services.hero import PERIOD
+from services.artwork import PERIOD
 from conftest import send
 
 

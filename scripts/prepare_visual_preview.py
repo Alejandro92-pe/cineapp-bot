@@ -34,7 +34,7 @@ def prepare():
     if len(selection['items'])!=3:raise RuntimeError('No hay tres coincidencias válidas; no se sustituye la selección anterior.')
     (out/'selection.json').write_text(json.dumps(selection,ensure_ascii=False,indent=2),encoding='utf-8')
     (out/'catalog-2026.json').write_text(json.dumps(data,ensure_ascii=False),encoding='utf-8')
-    response=requests.get(base+'/api/tendencias',timeout=30);response.raise_for_status();heroes=response.json()
+    response=requests.get(base+'/api/inicio',timeout=30);response.raise_for_status();heroes=response.json()['hero']
     updates=[]
     for row in heroes:
         meta=metadata_for(row,tmdb)

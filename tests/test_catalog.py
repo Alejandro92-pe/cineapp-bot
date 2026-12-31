@@ -31,4 +31,4 @@ def test_pagination_counts_all_matches_without_duplicates(client,system):
 
 def test_hidden_title_never_becomes_featured(client,system):
     system.supabase_service.rows['contenido'][0]['disponible']=False
-    assert send(client,'/api/tendencias',method='GET').json==[]
+    assert send(client,'/api/inicio',method='GET').json['hero']==[]

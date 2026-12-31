@@ -7,8 +7,7 @@ from threading import RLock
 from tv.metadata import FIELDS, content_format, public_item, resolve_formats
 
 EPISODES = 'id,temporada_id,numero,titulo,sinopsis,imagen_url,duracion'
-KINDS = {'pelicula':'Una noche de películas', 'serie':'Historias para quedarse',
-         'anime':'Mundos extraordinarios', 'biblico':'Historias que inspiran'}
+KINDS = ('pelicula', 'serie', 'anime', 'biblico')
 
 
 class Catalog:
@@ -47,17 +46,6 @@ class Catalog:
         pages = max(1,(total+11)//12)
         page = min(page,pages)
         return {'items':ordered[(page-1)*12:page*12], 'total':total, 'page':page, 'pages':pages, 'has_next':page<pages}
-
-    def top_movies(self, scores):
-        items = []
-        if scores:
-            rows = self.db.table('contenido').select(FIELDS).eq('disponible', True).eq('tipo', 'pelicula').in_('id', [s['content_id'] for s in scores]).execute().data
-            by_id = {r['id']: r for r in rows}
-            items = [by_id[s['content_id']] for s in scores if s['content_id'] in by_id][:10]
-        ranked = bool(items)
-        if not ranked:
-            items = self.db.table('contenido').select(FIELDS).eq('disponible', True).eq('tipo', 'pelicula').order('id', desc=True).limit(10).execute().data
-        return {'items': [public_item(row) for row in items], 'mode': 'ranked' if ranked else 'discovery', 'window_days': 7}
 
     def seasons(self, cid, availability=False):
         fields = 'id,numero,episodios'+(',available:episodios(id)' if availability else '')

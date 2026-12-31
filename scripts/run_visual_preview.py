@@ -17,7 +17,8 @@ from main import app,supabase_service,catalog_job_store,security_store
 from scripts.seed_telegram_preview import seed_preview
 seed_preview(supabase_service,security_store)
 from services.artwork import ArtworkMaintenance,SNAPSHOT
-from services.hero import PERIOD,LIMA_OFFSET
+from services.home import LIMA_OFFSET
+from services.artwork import PERIOD
 import time
 rows=supabase_service.rows['contenido']
 fresh=json.loads((OUT/'catalog-all.json').read_text(encoding='utf-8'))

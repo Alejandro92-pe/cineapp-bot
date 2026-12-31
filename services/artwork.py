@@ -10,7 +10,9 @@ import unicodedata
 from datetime import datetime, timezone
 from sqlalchemy import select
 from services.catalog_jobs import cache
-from services.hero import PERIOD, LIMA_OFFSET
+from services.home import Home, LIMA_OFFSET
+
+PERIOD = 3 * 86400
 
 IMAGE = re.compile(r'^https://(?:image\.tmdb\.org|media\.themoviedb\.org)/t/p/(?:w\d+(?:_and_h\d+_face)?|original)/([\w]+\.(?:jpg|png|webp))$', re.I)
 PATH = re.compile(r'^/[\w]+\.(?:jpg|png|webp)$', re.I)
@@ -171,7 +173,8 @@ class ArtworkMaintenance:
             self.queue.set_setting('visual:after',self.queue.clock()+600)
             result={}
             # Each part may fail independently; last-good selection remains intact.
-            for name,action in [('artwork',self.repair_one),('landing',self.discover_step)]:
+            for name,action in [('artwork',self.repair_one),('landing',self.discover_step),
+                                ('logos',lambda:Home(self.queue,self.catalog,self.queue.clock).refresh_logos(self.tmdb))]:
                 try:result[name]=action()
                 except Exception:result[name]={'retry_later':True}
             return result

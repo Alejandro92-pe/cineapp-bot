@@ -947,10 +947,13 @@ def admin_download_passwords():
     except ValueError as error:
         return jsonify(error=str(error)), 400
 
-@app.route("/api/tendencias", methods=["GET"])
-def api_tendencias():
-    from services.hero import HeroRotation
-    return jsonify(HeroRotation(catalog_job_store, supabase_service).titles())
+from services.home import Home
+home_feed = Home(catalog_job_store, supabase_service)
+
+
+@app.get('/api/inicio')
+def api_inicio():
+    return jsonify(home_feed.get())
 
 
 @app.get('/api/public/landing')

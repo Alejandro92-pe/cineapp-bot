@@ -115,26 +115,21 @@ def test_next_episode_uses_numeric_order_and_crosses_seasons(tv):
     assert catalog.next_episode(2,15) is None
 
 
-def test_tv_top10_movies_filters_and_preserves_weekly_order(tv):
-    from services.popularity import Popularity
-    app, security, account, db = tv
+def test_tv_home_shares_the_composed_feed_without_web_only_fields(tv):
+    app, _, _, db = tv
     seed = db.rows['contenido'][0]
-    db.rows['contenido'] += [{**seed, 'id': n, 'titulo': f'Película {n}'} for n in range(3, 16)]
-    db.rows['contenido'].append({**seed, 'id': 16, 'disponible': False})
-    client = app.test_client()
-    discovery = get(client, 'home').json['top10']
-    assert discovery['mode'] == 'discovery'
-    assert len(discovery['items']) == 10
-    assert all(r['tipo'] == 'pelicula' and r['id'] != 16 for r in discovery['items'])
-    popularity = Popularity(security)
-    for cid in (2, 5, 3, 16):
-        popularity.record(account['id'], cid)
-    other = security.create_account('Otro', 'otro@example.test', password_hash('Otra-Clave-2026!'))
-    popularity.record(other['id'], 5)
-    ranked = get(client, 'home').json['top10']
-    assert ranked['mode'] == 'ranked'
-    assert [r['id'] for r in ranked['items']] == [5, 3]
-    assert all('descarga' not in row for row in ranked['items'])
+    db.rows['contenido'] += [{**seed, 'id': n, 'titulo': f'Película {n}', 'backdrop_url': 'https://image.tmdb.org/t/p/w780/a.jpg',
+                              'trailer_url': 'https://youtu.be/abcdefghijk'} for n in range(3, 60)]
+    db.rows['contenido'].append({**seed, 'id': 60, 'disponible': False})
+    response = get(app.test_client(), 'home')
+    data = response.json
+    items = data['hero']+data['top10']['items']+[i for row in data['rows'] for i in row['items']]
+    ids = [r['id'] for r in items]
+    assert data['hero'] and len(ids) == len(set(ids)) and 60 not in ids
+    assert set(data) == {'hero', 'top10', 'rows', 'genres'}
+    text = response.get_data(as_text=True)
+    assert '"descarga"' not in text and 'has_download' not in text and 'mediafire' not in text
+    assert all('format' in r and 'logo_url' in r for r in items)
 
 
 def test_tv_detail_reports_real_episode_and_missing_state(tv):

@@ -13,7 +13,7 @@ def test_authenticated_public_load_does_not_query_sessions(client, system, monke
     monkeypatch.setattr(system.security_store, 'session', tracked)
     for path in ['/', '/cuenta', '/admin', '/membresia', '/instalar', '/health',
                  '/static/app.js', '/static/styles.css', '/static/catalog/detail-loader.js',
-                 '/api/tendencias', '/api/top10']:
+                 '/api/inicio', '/api/top10']:
         response=send(client,path,method='GET')
         assert response.status_code==200, path
         assert response.headers['X-Content-Type-Options']=='nosniff'

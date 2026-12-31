@@ -1,0 +1,57 @@
+/* Header and home for the television. Sizes in vw: a 1080p TV reports 960 CSS pixels
+   and a 4K one may report 1920, and both must show the same picture (100 x 56.25). */
+.topbar{height:5.75vw;padding:0 4.5vw;gap:2.25vw;background:linear-gradient(#070e18f2,#070e18d9);box-shadow:none}
+.topbar .brand{gap:.88vw;font-size:1.02vw}.topbar .brand img{width:2.5vw;height:2.88vw}
+.topbar nav{justify-content:center;gap:.31vw}
+.topbar nav button{display:inline-flex;align-items:center;gap:.62vw;padding:.69vw 1.31vw;border-radius:2.5vw;font-size:1.2vw;font-weight:600;color:#b9c8da;background:transparent;transition:background .2s,color .2s,transform .2s}
+.topbar nav button.active{color:#fff;background:#ffffff1a}.topbar nav #search-nav{padding:.69vw .94vw}.topbar svg{width:1.44vw;height:1.44vw;display:block}
+.topbar .account{padding:.38vw 1.12vw .38vw .44vw;border-radius:2.5vw;gap:.75vw;font-size:1.15vw}.topbar .profile-dot{width:2.38vw;height:2.38vw;font-size:1.12vw;font-weight:700}
+.topbar [data-nav]:focus,.topbar [data-nav]:focus-visible{outline:0;box-shadow:0 .5vw 1.75vw #0007;background:var(--ink);color:#0c1b2e;transform:scale(1.06)}
+.topbar [data-nav]:focus .profile-dot{background:#c9e3ff;border-color:#c9e3ff;color:#0c1b2e}
+.home-on{overflow:hidden}.home-on .topbar{position:fixed;left:0;right:0;background:linear-gradient(#070e18cc,transparent);transition:opacity .35s,transform .45s cubic-bezier(.22,.8,.26,1)}
+.home-rows .topbar{opacity:0;transform:translateY(-3.12vw)}
+
+.tv-home{--lane-line:25.25vw;--ease:cubic-bezier(.22,.8,.26,1);position:relative;height:100vh;overflow:hidden;overflow:clip}
+.home-stage{position:absolute;inset:0;background:#0b1625;overflow:hidden}
+.home-stage img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 22%;opacity:0;transition:opacity .85s ease}
+.home-stage img.is-on{opacity:1;animation:tv-drift 22s linear forwards}@keyframes tv-drift{to{transform:scale(1.07)}}
+.home-stage::before,.home-stage::after{content:'';position:absolute;inset:0;z-index:1;transition:opacity .5s}
+.home-stage::before{background:linear-gradient(0deg,#070e18 5%,#070e18cc 22%,transparent 52%),linear-gradient(90deg,#070e18eb 0%,#070e1899 32%,transparent 66%)}
+/* While browsing rows the lower half becomes a calm surface. */
+.home-stage::after{opacity:0;background:linear-gradient(0deg,#070e18 46%,#070e18b8 60%,transparent 84%),linear-gradient(90deg,#070e18f2 6%,#070e18a6 40%,transparent 70%)}.tv-home[data-mode=rows] .home-stage::after{opacity:1}
+
+.home-hero{position:absolute;left:5.5vw;right:4.5vw;bottom:13vw;z-index:2;transition:opacity .35s,transform .5s var(--ease)}
+.tv-home[data-mode=rows] .home-hero{opacity:0;transform:translateY(-5vw)}
+.home-words{animation:tv-words .55s var(--ease)}@keyframes tv-words{from{opacity:0;transform:translateX(1.75vw)}}
+.home-hero h1{font-size:4.38vw;line-height:1.05;letter-spacing:-.04em;margin:0 0 1.25vw;max-width:45vw;text-wrap:balance}.home-logo{display:block;max-width:31.25vw;max-height:11.25vw;object-fit:contain;object-position:left bottom;filter:drop-shadow(0 .38vw 1.25vw #000a)}
+.tv-home .meta{gap:1.19vw;font-size:1.23vw;margin:0 0 1vw}.home-hero .synopsis{font-size:1.38vw;line-height:1.6;max-width:43.75vw;margin:0;color:#d0dbe8}
+.home-hero-bar{display:flex;align-items:center;gap:1.12vw;margin-top:2vw}.home-hero-bar>button{display:inline-flex;align-items:center;gap:.75vw;white-space:nowrap;font-size:1.25vw;font-weight:700;padding:1vw 1.88vw;border-radius:.69vw;transition:transform .2s var(--ease),background .2s}.home-hero-bar svg{width:1.56vw;height:1.56vw}
+.home-hero-bar>.primary{background:#f1f5fbe0}.home-hero-bar>button:focus{outline:3px solid #c9e3ff;outline-offset:4px;box-shadow:none;transform:scale(1.05);background:#fff;color:#0c1b2e}
+.home-thumbs{display:flex;align-items:flex-end;gap:.62vw;margin-left:auto}
+.home-thumbs button{position:relative;width:6.75vw;aspect-ratio:16/9;padding:0;border:0;border-radius:.5vw;overflow:hidden;opacity:.6;transition:width .4s var(--ease),opacity .3s}.home-thumbs img{width:100%;height:100%;object-fit:cover;display:block}
+.home-thumbs button.is-on{width:9.75vw;opacity:1}.home-thumbs button:focus{outline:3px solid #c9e3ff;outline-offset:3px;box-shadow:none;opacity:1}
+.home-thumbs i{position:absolute;inset:auto 0 0;height:.25vw;background:#9ccaff;transform:scaleX(var(--p,0));transform-origin:left;transition:transform .5s linear}.home-thumbs button:not(.is-on) i{opacity:0}
+
+.home-info{position:absolute;left:5.5vw;top:3.75vw;width:52.5vw;height:20vw;z-index:2;opacity:0;transform:translateY(1.88vw);transition:opacity .35s,transform .45s var(--ease);display:flex;align-items:flex-end}
+.tv-home[data-mode=rows] .home-info{opacity:1;transform:none}.home-info h2{font-size:3.12vw;line-height:1.08;letter-spacing:-.035em;margin:0 0 1vw;text-wrap:balance;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.home-info .synopsis{font-size:1.3vw;line-height:1.55;margin:0;max-width:52.5vw;-webkit-line-clamp:3}
+
+.home-lanes{position:absolute;left:0;right:0;top:0;z-index:2;transform:translateY(46.25vw);transition:transform .48s var(--ease);will-change:transform}
+.lane{padding-bottom:1.88vw;transition:opacity .3s}.lane.is-past{opacity:0}.tv-home[data-mode=rows] .lane:not(.is-current):not(.is-past){opacity:.5}
+.lane h2{font-size:1.52vw;letter-spacing:-.02em;margin:0 0 .94vw;padding-left:5.5vw;color:#dbe6f3}
+.lane-track{display:flex;gap:1.12vw;width:max-content;padding:.25vw 5.5vw .25vw;transition:transform .42s var(--ease);will-change:transform}
+.lane-card{position:relative;flex:none;padding:0;border:0;border-radius:.75vw;background:none;color:#fff;text-align:left;overflow:visible}.lane-card:hover{background:none}
+.lane-art{position:relative;display:block;width:100%;height:100%;border-radius:.75vw;overflow:hidden;background:#14233a}.lane-art img{width:100%;height:100%;object-fit:cover;display:block}.lane-art img:not([src]){visibility:hidden}
+.lane-poster .lane-card{width:12.5vw;height:18.75vw}.lane-wide .lane-card{width:23.38vw;height:13.12vw}.lane-genre .lane-card{width:17.75vw;height:10vw}
+.lane-rank .lane-card{width:17.5vw;height:18.75vw;padding-left:5vw}.lane-rank .lane-card:nth-child(10){width:23vw;padding-left:10.5vw}
+.lane-poster .lane-card,.lane-rank .lane-card{transition:width .32s var(--ease)}.lane-poster .lane-card.is-open{width:33.38vw}.lane-rank .lane-card.is-open{width:38.38vw}.lane-rank .lane-card.is-open:nth-child(10){width:43.88vw}.lane-card:nth-child(10) .lane-rank{font-size:12.5vw;letter-spacing:-.13em;bottom:0}
+.lane-rank .lane-rank{position:absolute;left:-.12vw;bottom:-.5vw;font-size:14.38vw;line-height:.86;font-weight:900;letter-spacing:-.1em;color:#0d1a2b;-webkit-text-stroke:2px #7f9dbd}.lane-card:focus .lane-rank{-webkit-text-stroke-color:#c9e3ff}
+.lane-card:focus,.lane-card:focus-visible{outline:0;box-shadow:none}.lane-card:focus .lane-art,.lane-more:focus{outline:3px solid #dcecff;outline-offset:3px;box-shadow:0 1.25vw 3.25vw #000a}
+.lane-art .lane-wide{position:absolute;inset:0;opacity:0;transition:opacity .32s}.lane-card.is-open .lane-wide{opacity:1}
+.lane-name{position:absolute;left:0;right:0;bottom:0;padding:2.75vw 1.25vw 1.06vw;border-radius:0 0 .75vw .75vw;background:linear-gradient(transparent,#060d17e6);font-size:1.27vw;font-weight:700;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lane-art .lane-name{opacity:0;transition:opacity .3s}.lane-card.is-open .lane-name{opacity:1}
+.lane-more{display:grid;place-content:center;justify-items:center;gap:.88vw;background:#14233a;color:#c9e3ff;font-size:1.1vw;font-weight:700}.lane-more svg{width:2.5vw;height:2.5vw}.lane-more:hover{background:#1c3150}
+
+/* Every other TV screen: soft arrival and a focused poster that comes forward. */
+#screen>:not(.tv-home){animation:tv-arrive .4s cubic-bezier(.22,.8,.26,1)}@keyframes tv-arrive{from{opacity:0;transform:translateY(1rem)}}
+.collection-row .poster img,.faith-card{transition:transform .25s cubic-bezier(.22,.8,.26,1)}.collection-row .poster:focus>img{transform:scale(1.05)}.collection-row .poster:focus .caption{color:#fff;padding-top:.3rem}
+@media(prefers-reduced-motion:reduce){.tv-home *,#screen>*{animation:none!important}}

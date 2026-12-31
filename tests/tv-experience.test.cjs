@@ -1,5 +1,5 @@
 const {test}=require('node:test');const assert=require('node:assert/strict');
-const {Pager}=require('../tv/static/stream.js');const {choose,INTERVAL}=require('../tv/static/home.js');
+const {Pager}=require('../tv/static/stream.js');const {lanes,shift,render}=require('../tv/static/home.js');
 test('progressive loader serializes requests and deduplicates records',async()=>{
  let calls=0,release;const p=new Pager({items:[{id:1}],page:1,has_next:true},page=>{calls++;assert.equal(page,2);return new Promise(r=>release=r);});
  const a=p.more(),b=p.more();assert.equal(a,b);assert.equal(calls,1);
@@ -12,8 +12,19 @@ test('failed load retries the same page and discarded views cannot append',async
 test('empty/duplicate-only responses stop loading without an endless loop',async()=>{
  const p=new Pager({items:[{id:1}],page:1,has_next:true},async()=>({items:[{id:1}],page:2,has_next:true}));await p.more();assert.equal(p.data.has_next,false);assert.deepEqual(await p.more(),[]);
 });
-test('home selection stays stable for three days, uses artwork and three categories',()=>{
- const rows=['pelicula','serie','anime'].map((kind,k)=>({kind,items:Array.from({length:12},(_,i)=>({id:k*100+i,backdrop_url:'test'}))}));
- const start=3*86400000*6000;const a=choose(rows,start),b=choose(rows,start+2*86400000);assert.deepEqual(a,b);assert.equal(a.length,3);assert.equal(INTERVAL,20000);
- assert.notDeepEqual(a,choose(rows,start+3*86400000));assert.equal(choose([{kind:'pelicula',items:[{id:1}]}]).length,0);
+const film=id=>({id,titulo:'Uno <'+id,imagen_url:'p',backdrop_url:'b'});
+const feed=()=>({hero:[film(1)],top10:{title:'Top',items:[film(2),film(3)]},genres:[{genre:'terror',label:'Terror',image:'g'}],rows:[{key:'nuevos',title:'Nuevos',layout:'wide',kind:'',genre:'',items:[film(4)]},{key:'maraton',title:'Series',layout:'poster',kind:'serie',genre:'',items:[film(5)]}]});
+test('home lanes start with the ranking, include genres and link only to filtered collections',()=>{
+ const rows=lanes(feed());assert.deepEqual(rows.map(r=>r.key),['top10','nuevos','maraton','generos']);
+ assert.deepEqual(rows.map(r=>r.more),['','','kind=serie','']);
+});
+test('the focused card stays on the left edge until the end of the row is visible',()=>{
+ assert.equal(shift('poster',0,14),0);assert.equal(shift('poster',2,14),21.8);assert.equal(shift('poster',13,14),shift('poster',12,14));
+ assert.equal(shift('wide',2,3),0);
+});
+test('home markup has unique focus targets, escapes titles and shows no remote hints',()=>{
+ const esc=s=>String(s).replaceAll('<','&lt;');const html=render(feed(),{image:x=>x,esc});
+ const ids=[...html.matchAll(/ id="([^"]+)"/g)].map(m=>m[1]);assert.equal(ids.length,new Set(ids).size);assert.ok(ids.includes('title-5'));
+ assert.doesNotMatch(html,/Uno <\d|style=/);
+ const page=require('node:fs').readFileSync('tv/static/index.html','utf8');assert.doesNotMatch(page,/remote-hint|Seleccionar|<footer/);
 });

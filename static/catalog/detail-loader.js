@@ -2,7 +2,7 @@
 (() => {
   const resources = [
     '/static/downloads.js?v=password-1', '/static/catalog/episodes.js?v=episodes-2', '/static/catalog/synopsis.js?v=2',
-    '/static/catalog/episode-downloads.js?v=own-links-1', '/static/catalog/trailers.js',
+    '/static/catalog/episode-downloads.js?v=own-links-1',
     '/static/catalog/player-screen.js?v=2', '/static/catalog/playback.js?v=episodes-2'
   ];
   const loaded = new Map();

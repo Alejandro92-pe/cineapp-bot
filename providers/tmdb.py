@@ -18,7 +18,7 @@ class TMDBClient:
         self.timeout = timeout
 
     def get(self, path, params=None):
-        if not re.fullmatch(r'/(movie|tv)/[0-9]+(?:/season/[0-9]+|/videos)?', path):
+        if not re.fullmatch(r'/(movie|tv)/[0-9]+(?:/season/[0-9]+|/videos|/images)?', path):
             raise ValueError('Ruta de metadatos no permitida.')
         query = {**(params or {}), 'language':'es-MX', 'api_key':self.api_key}
         response = self.transport.get(self.BASE+path, params=query, timeout=self.timeout, allow_redirects=False)
@@ -46,6 +46,15 @@ class TMDBClient:
             timeout=self.timeout,allow_redirects=False)
         if response.status_code!=200:raise ValueError('TMDB no respondió correctamente.')
         return response.json()
+
+
+    def title_logo(self, media, tmdb_id):
+        """Transparent title artwork, Spanish first; '' when TMDB has none."""
+        rows = self.get(f'/{media}/{int(tmdb_id)}/images', {'include_image_language':'es,en'}).get('logos', [])
+        # Very tall logos would push the text out of a hero.
+        valid = [r for r in rows if re.fullmatch(r'/\w+\.png', str(r.get('file_path',''))) and (r.get('aspect_ratio') or 0) >= 1.2]
+        valid.sort(key=lambda r:(r.get('iso_639_1')=='es', r.get('vote_average') or 0), reverse=True)
+        return 'https://image.tmdb.org/t/p/w500'+valid[0]['file_path'] if valid else ''
 
 
 def trailer_url(get, media, tmdb_id):

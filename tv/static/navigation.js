@@ -12,7 +12,7 @@
  let uid=0;const doc=root.document;
  function scope(){return doc.querySelector('dialog[open]')||(!doc.getElementById('player').hidden?doc.getElementById('player'):doc.body);}
  function elements(){return [...scope().querySelectorAll('[data-nav]')].filter(e=>!e.disabled&&e.getClientRects().length&&!e.closest('[hidden]'));}
- function focus(e){if(!e)return;elements().forEach(x=>x.tabIndex=-1);e.tabIndex=0;e.focus({preventScroll:true});if(!e.closest('.topbar'))e.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});}
+ function focus(e){if(!e)return;elements().forEach(x=>x.tabIndex=-1);e.tabIndex=0;e.focus({preventScroll:true});if(!e.closest('.topbar,[data-lane]'))e.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});}
  root.TVFocus={focus,first:()=>focus(elements()[0])};
  doc.addEventListener('focusin',e=>{if(e.target.matches('[data-nav]')){elements().forEach(x=>x.tabIndex=x===e.target?0:-1);}});
  doc.addEventListener('keydown',e=>{
@@ -26,6 +26,10 @@
   e.preventDefault();const els=elements();const rows=[];let last=null;
   els.forEach(el=>{if(!el.id)el.id='tv-focus-'+(++uid);const group=el.closest('[data-row]')||el.parentElement;
    if(group!==last){rows.push([]);last=group;}const r=el.getBoundingClientRect();rows.at(-1).push({id:el.id,x:r.x+r.width/2});});
-  const id=pick(rows,doc.activeElement?.id,e.key);focus(els.find(x=>x.id===id));
+  let next=els.find(x=>x.id===pick(rows,doc.activeElement?.id,e.key));
+  // A home row is re-entered where it was left, not under the previous position.
+  const lane=next?.closest('[data-lane]');if(lane&&!lane.contains(doc.activeElement))next=els.find(x=>x.id===lane.dataset.current&&lane.contains(x))||els.find(x=>lane.contains(x));
+  const bar=next?.closest('.topbar');if(bar&&!bar.contains(doc.activeElement))next=bar.querySelector('nav .active')||next;
+  focus(next);
  });
 })(typeof window!=='undefined'?window:globalThis);

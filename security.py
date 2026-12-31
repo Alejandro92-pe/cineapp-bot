@@ -170,7 +170,7 @@ def install_security(app, membership_checker):
             request.endpoint == 'static' or path in {
                 '/', '/admin', '/cuenta', '/membresia', '/instalar', '/offline',
                 '/sw.js', '/manifest.webmanifest', '/health', '/version.json'})
-        public_catalog = ((request.method in ('GET', 'HEAD') and (path in {'/api/tendencias', '/api/top10', '/api/public/landing'}
+        public_catalog = ((request.method in ('GET', 'HEAD') and (path in {'/api/inicio', '/api/top10', '/api/public/landing'}
                            or request.endpoint in {'api_get_temporadas', 'vimeus.episodes'}))
                           or (request.method == 'POST' and path == '/api/contenido'))
         g.identity = None if public_document or public_catalog else store.session(request.cookies.get(COOKIE))
@@ -202,7 +202,7 @@ def install_security(app, membership_checker):
                     return error("Inicia sesión para continuar.", 401, 'auth_required')
                 if not hmac.compare_digest(request.headers.get("X-CSRF-Token", ""), g.identity["csrf"]):
                     return error("La sesión necesita actualizarse.", 403, 'csrf_refresh_required')
-        if path in {"/", "/admin", "/cuenta", "/membresia", "/instalar", "/offline", "/sw.js", "/manifest.webmanifest", "/api/payments/config", "/health", "/api/planes", "/api/tendencias",
+        if path in {"/", "/admin", "/cuenta", "/membresia", "/instalar", "/offline", "/sw.js", "/manifest.webmanifest", "/api/payments/config", "/health", "/api/planes", "/api/inicio",
                       "/api/auth/me", "/api/top10", "/api/public/landing", "/version.json", "/paypal/success", "/paypal/cancel"} or path.startswith(("/static/", "/api/payments/qr/")) or path in PUBLIC_POSTS:
             return None
         if path.startswith("/api/admin/") or path in ADMIN_PATHS:
@@ -259,9 +259,9 @@ def install_security(app, membership_checker):
             response.headers['Vary']='Origin'
             response.headers['Cache-Control']='public, max-age=900'
         if response.is_json and response.status_code < 400 and (
-                request.path in ("/api/contenido", "/api/tendencias") or request.path.startswith("/api/temporadas/")):
+                request.path == "/api/contenido" or request.path.startswith("/api/temporadas/")):
             payload = response.get_json()
-            if request.path in ("/api/contenido", "/api/tendencias"):
+            if request.path == "/api/contenido":
                 def clean(row):
                     result = {k:v for k,v in row.items() if k in CATALOG_FIELDS}
                     result["has_download"] = bool(row.get("descarga"))

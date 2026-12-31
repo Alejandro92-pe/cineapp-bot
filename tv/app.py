@@ -10,8 +10,10 @@ from tv.store import PairingStore
 from tv.catalog import Catalog, KINDS
 from security import password_ok, owner_access, COOKIE
 from billing.store import BillingStore
-from services.popularity import Popularity
+from services.catalog_jobs import DurableQueue
+from services.home import Home
 from tv.discovery import Discovery, GENRES
+from tv.metadata import public_item
 from services.profiles import Profiles
 
 ROOT = Path(__file__).resolve().parent
@@ -40,6 +42,8 @@ def create_app(database, security, origin='http://127.0.0.1:5020', *, lan_previe
     app.config.update(MAX_CONTENT_LENGTH=8192)
     pairing, catalog, billing = PairingStore(security), Catalog(database), BillingStore(security)
     discovery = Discovery(database)
+    # Same composed home as the web, without download or trailer information.
+    composed = Home(DurableQueue(security), database, present=lambda row, logos: {**public_item(row), 'logo_url': logos.get(str(row['id'])) or None})
     profiles = Profiles(security)
     app.extensions.update(tv_pairing=pairing,tv_catalog=catalog)
 
@@ -140,7 +144,7 @@ def create_app(database, security, origin='http://127.0.0.1:5020', *, lan_previe
     def revoke():pairing.revoke_account(g.phone['account']['id']);return jsonify(success=True)
 
     @app.get('/tv/api/home')
-    def feed():return jsonify(top10=catalog.top_movies(Popularity(security).ranking()), rows=[{'kind':k,'title':title,**catalog.titles(k)} for k,title in KINDS.items()])
+    def feed():return jsonify({k:v for k,v in composed.get().items() if k != 'banners'})
     @app.get('/tv/api/catalog')
     def search():
         kind=request.args.get('kind') or None;page=request.args.get('page',1,type=int)
